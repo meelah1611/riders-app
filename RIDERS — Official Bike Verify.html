@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RIDERS — Official Bike Verify</title>
+  <meta name="theme-color" content="#09090B" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09090B;
+      --surface: #121216;
+      --surface-2: #1A1A20;
+      --border: #27272A;
+      --gold: #FACC15;
+      --text: #FAFAFA;
+      --muted: #A1A1AA;
+      --green: #22C55E;
+      --red: #EF4444;
+      --amber: #F59E0B;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%; max-width: 440px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 24px;
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .brand-left { display: flex; align-items: center; gap: 10px; }
+    .mark {
+      width: 34px; height: 34px; border-radius: 10px; background: var(--gold); color: #09090B;
+      font-weight: 800; display: grid; place-items: center;
+    }
+    .status-banner {
+      border-radius: 14px; padding: 14px; margin-bottom: 16px;
+      border: 1px solid var(--border); text-align: center;
+      font-weight: 800; font-size: 15px; letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .status-banner.active { background: rgba(34,197,94,0.14); border-color: rgba(34,197,94,0.45); color: #86EFAC; }
+    .status-banner.available { background: rgba(250,204,21,0.12); border-color: rgba(250,204,21,0.4); color: var(--gold); }
+    .status-banner.pending { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.4); color: #FCD34D; }
+    .status-banner.suspended { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.45); color: #FCA5A5; }
+    .kv { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; gap: 12px; }
+    .kv:last-child { border-bottom: 0; }
+    .k { color: var(--muted); }
+    .v { font-weight: 600; text-align: right; }
+    .search-row { display: flex; gap: 8px; margin-bottom: 16px; }
+    .input {
+      flex: 1; background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 12px; padding: 11px 13px; font-size: 14px; font-family: inherit;
+    }
+    .btn {
+      border: 0; border-radius: 12px; padding: 11px 16px; font-weight: 700; font-size: 13px;
+      cursor: pointer; background: var(--gold); color: #09090B;
+    }
+    .qr-wrap { text-align: center; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); }
+    .qr-wrap img { width: 148px; height: 148px; border-radius: 12px; background: #fff; padding: 6px; }
+    .foot { margin-top: 14px; text-align: center; font-size: 11px; color: var(--muted); line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="brand-left">
+        <div class="mark">R</div>
+        <div>
+          <div style="font-weight:800; font-size:15px;">RIDERS Verify</div>
+          <div style="font-size:11px; color:var(--muted);">Checkpoint &amp; Towing Lookup</div>
+        </div>
+      </div>
+      <a href="index.html" style="font-size:12px; color:var(--gold); text-decoration:none; font-weight:600;">App</a>
+    </div>
+
+    <form class="search-row" onsubmit="lookupPlate(event)">
+      <input class="input" id="plateInput" placeholder="Enter plate (e.g. A1B2345)" required />
+      <button class="btn" type="submit">Check</button>
+    </form>
+
+    <div id="result"></div>
+
+    <div class="foot">
+      Read-only live status powered by RIDERS · Supabase<br />
+      For Maldives Police checkpoints &amp; towing verification
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://csbqwgacqpshjpgwybcb.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_df4TRXZntnybpigFfjMI1g_8K2noY97';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function lookupPlate(e) {
+      e.preventDefault();
+      const plate = document.getElementById('plateInput').value.trim();
+      if (!plate) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('bike', plate);
+      history.replaceState(null, '', url.toString());
+      fetchStatus(plate);
+    }
+
+    async function fetchStatus(plate) {
+      const box = document.getElementById('result');
+      box.innerHTML = `<div style="text-align:center; color:var(--muted); font-size:13px; padding:18px;">Checking live status for <strong>${esc(plate)}</strong>…</div>`;
+
+      // Try RPC get_public_bike_status first
+      let data = null;
+      let errMsg = '';
+      const rpcRes = await sb.rpc('get_public_bike_status', { p_plate: plate });
+      if (!rpcRes.error && rpcRes.data) {
+        data = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+      } else {
+        // Fallback: direct read by plate_number
+        const direct = await sb.from('motorcycles').select('*').ilike('plate_number', plate).maybeSingle();
+        if (direct.data) data = direct.data;
+        else errMsg = direct.error?.message || rpcRes.error?.message || '';
+      }
+
+      if (!data) {
+        box.innerHTML = `<div class="status-banner suspended">Not Found</div><div style="font-size:12px; color:var(--muted); text-align:center;">No verified bike matches plate <strong>${esc(plate)}</strong>.${errMsg ? '<br>' + esc(errMsg) : ''}</div>`;
+        return;
+      }
+
+      const raw = String(data.live_status || data.status || data.verification_status || 'pending').toLowerCase();
+      let cls = 'pending', label = 'Pending Verification';
+      if (raw.includes('active') || raw.includes('rented')) { cls = 'active'; label = 'Active Rental'; }
+      else if (raw.includes('avail') || raw.includes('verified')) { cls = 'available'; label = 'Available / With Owner'; }
+      else if (raw.includes('suspend') || raw.includes('reject')) { cls = 'suspended'; label = 'Pending / Suspended'; }
+
+      const verifyUrl = window.location.href;
+      const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(verifyUrl)}`;
+
+      box.innerHTML = `
+        <div class="status-banner ${cls}">${esc(label)}</div>
+        <div class="kv"><span class="k">Plate</span><span class="v">${esc(data.plate_number || plate)}</span></div>
+        <div class="kv"><span class="k">Bike</span><span class="v">${esc(data.title || [data.make, data.model].filter(Boolean).join(' ') || '—')}</span></div>
+        <div class="kv"><span class="k">Island</span><span class="v">${esc(data.island || 'Malé')}</span></div>
+        <div class="kv"><span class="k">Verified Owner</span><span class="v">${esc(data.owner_name || data.display_name || 'Registered Owner')}</span></div>
+        ${data.rental_window || data.active_window ? `<div class="kv"><span class="k">Active Window</span><span class="v">${esc(data.rental_window || data.active_window)}</span></div>` : ''}
+        <div class="qr-wrap">
+          <img src="${qrSrc}" alt="Permanent Bike QR" />
+          <div style="font-size:11px; color:var(--muted); margin-top:8px;">Permanent QR · Screenshot or print for this bike</div>
+        </div>
+      `;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const initialPlate = params.get('bike') || params.get('plate');
+    if (initialPlate) {
+      document.getElementById('plateInput').value = initialPlate;
+      fetchStatus(initialPlate);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RIDERS Admin Panel — Standalone</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            gold: { 400: '#FFE066', 500: '#FACC15', 600: '#F59E0B' },
+            obsidian: '#09090B',
+            surface: '#15161B',
+            panel: '#1E2028',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      background-color: #09090B;
+      color: #F4F4F5;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .gold-gradient { background: linear-gradient(135deg, #FACC15 0%, #F59E0B 100%); }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #09090B; }
+    ::-webkit-scrollbar-thumb { background: #2D303B; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #FACC15; }
+  </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="min-h-screen bg-obsidian text-zinc-100 antialiased">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 bg-obsidian/95 backdrop-blur-xl border-b border-zinc-800/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl gold-gradient flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/20">
+          <i data-lucide="shield-check" class="w-5 h-5 text-black"></i>
+        </div>
+        <div class="leading-tight min-w-0">
+          <div class="font-black tracking-wide text-white text-base sm:text-lg truncate">RIDERS <span class="text-gold-500">Admin</span></div>
+          <div class="text-[10px] text-zinc-400 uppercase tracking-widest hidden sm:block">Standalone Operations Portal</div>
+        </div>
+      </div>
+
+      <nav class="flex items-center bg-surface border border-zinc-800 p-1 rounded-xl gap-1">
+        <button type="button" data-tab="owners" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+          <i data-lucide="users" class="w-3.5 h-3.5"></i>
+          <span>Owners</span>
+        </button>
+        <button type="button" data-tab="verifications" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+          <i data-lucide="badge-check" class="w-3.5 h-3.5"></i>
+          <span>Verifications</span>
+          <span id="nav-pending-badge" class="px-1.5 py-0.5 rounded-full bg-gold-500 text-black text-[10px] font-black leading-none">0</span>
+        </button>
+        <button type="button" data-tab="bookings" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+          <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
+          <span>Bookings</span>
+        </button>
+        <button type="button" data-tab="overview" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+          <i data-lucide="line-chart" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Overview</span>
+        </button>
+      </nav>
+
+      <button type="button" id="reset-btn" class="p-2 rounded-xl bg-surface border border-zinc-800 hover:border-zinc-600 text-zinc-400 hover:text-white transition" title="Reset sample data">
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Top KPI Row -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="kpi-row"></section>
+
+    <!-- TAB 0: OWNERS DIRECTORY & SEPARATE OWNER PROFILES -->
+    <section id="panel-owners" class="hidden space-y-5 fade-in">
+      <!-- Directory view -->
+      <div id="owners-directory-view" class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white">Owner Profiles</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">Every registered owner has a separate profile showing all of their bikes, verification status, and booking history.</p>
+          </div>
+          <input id="owner-search" type="text" placeholder="Search owner, phone, island..." class="bg-surface border border-zinc-800 focus:border-gold-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none min-w-[210px]" />
+        </div>
+        <div id="owners-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- Dedicated single Owner Profile view -->
+      <div id="owner-detail-view" class="hidden space-y-5">
+        <button type="button" id="back-to-owners-btn" class="inline-flex items-center gap-1.5 text-xs font-bold text-gold-400 hover:underline">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to All Owners
+        </button>
+        <div id="owner-profile-header" class="bg-surface border border-zinc-800 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"></div>
+        <div id="owner-profile-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-white flex items-center gap-2"><i data-lucide="bike" class="w-4 h-4 text-gold-500"></i> Owner's Bikes</h3>
+          <div id="owner-profile-bikes" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+        </div>
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-white flex items-center gap-2"><i data-lucide="calendar-days" class="w-4 h-4 text-gold-500"></i> Owner's Bookings</h3>
+          <div class="bg-surface border border-zinc-800 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-panel text-zinc-400 uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th class="px-4 py-3">Booking</th>
+                    <th class="px-4 py-3">Bike / Plate</th>
+                    <th class="px-4 py-3">Rider</th>
+                    <th class="px-4 py-3">Dates &amp; Total</th>
+                    <th class="px-4 py-3">Status</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-profile-bookings" class="divide-y divide-zinc-800/80"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: VERIFICATION REQUESTS -->
+    <section id="panel-verifications" class="space-y-5 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">Bike Verification Requests</h2>
+          <p class="text-xs text-zinc-400 mt-0.5">Review, approve, cancel verification requests, or suspend live bikes. Approved bikes remain linked to their permanent checkpoint QR page.</p>
+        </div>
+        <select id="verif-filter" class="bg-surface border border-zinc-800 rounded-xl px-3.5 py-2 text-xs font-semibold text-zinc-200 outline-none focus:border-gold-500 min-w-[160px]">
+          <option value="all">All Statuses</option>
+          <option value="pending">Pending Review</option>
+          <option value="approved">Approved Live</option>
+          <option value="cancelled">Cancelled / Rejected</option>
+          <option value="suspended">Suspended</option>
+        </select>
+      </div>
+
+      <div id="verif-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- TAB 2: ALL BOOKINGS -->
+    <section id="panel-bookings" class="hidden space-y-5 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">All Platform Bookings</h2>
+          <p class="text-xs text-zinc-400 mt-0.5">Read-only visibility across all renter/owner bookings with AI &gt;12h payment slip flags and admin cancellation controls.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input id="bk-search" type="text" placeholder="Search rider, bike, plate..." class="bg-surface border border-zinc-800 focus:border-gold-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none min-w-[190px]" />
+          <select id="bk-filter" class="bg-surface border border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-200 outline-none focus:border-gold-500">
+            <option value="all">All Bookings</option>
+            <option value="pending">Pending</option>
+            <option value="awaiting_payment">Awaiting Payment</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bg-surface border border-zinc-800 rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-panel text-zinc-400 uppercase tracking-wider text-[10px]">
+              <tr>
+                <th class="px-4 py-3">Booking</th>
+                <th class="px-4 py-3">Bike / Plate</th>
+                <th class="px-4 py-3">Rider</th>
+                <th class="px-4 py-3">Dates &amp; Total</th>
+                <th class="px-4 py-3">Status &amp; Slip</th>
+                <th class="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="bookings-tbody" class="divide-y divide-zinc-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PLATFORM OVERVIEW -->
+    <section id="panel-overview" class="hidden space-y-5 fade-in">
+      <div class="bg-surface border border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-white">Platform Overview</h2>
+            <p class="text-xs text-zinc-400">Bookings &amp; verification throughput across Malé and Hulhumalé</p>
+          </div>
+          <select id="chart-range" class="bg-panel border border-zinc-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-zinc-200 outline-none">
+            <option value="month">This Month</option>
+            <option value="week">This Week</option>
+            <option value="year">This Year</option>
+          </select>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="admin-chart"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- CANCEL VERIFICATION MODAL -->
+  <div id="cancel-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="cancel-form" class="bg-surface border border-red-500/40 rounded-3xl w-full max-w-md p-6 space-y-4 fade-in">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="x-circle" class="w-5 h-5 text-red-400"></i> Cancel Verification Request
+        </h3>
+        <button type="button" data-close="cancel-modal" class="p-1.5 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p id="cancel-target-label" class="text-xs text-zinc-300"></p>
+      <textarea id="cancel-reason" rows="3" required placeholder="Reason for cancelling/rejecting (e.g. unclear registration document, mismatching plate number)..." class="w-full rounded-xl bg-panel border border-zinc-700 focus:border-red-400 outline-none px-3.5 py-2.5 text-xs text-white resize-none"></textarea>
+      <div class="flex gap-2">
+        <button type="button" data-close="cancel-modal" class="flex-1 py-2.5 rounded-xl bg-panel border border-zinc-700 text-xs font-bold text-zinc-300">Keep</button>
+        <button type="submit" class="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-extrabold transition">Confirm Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- PERMANENT BIKE QR VERIFY PAGE MODAL -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-obsidian border border-gold-500/40 rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl fade-in">
+      <div class="gold-gradient px-5 py-4 text-black flex items-center justify-between">
+        <div>
+          <div class="text-[10px] font-black uppercase tracking-[0.18em]">Police &amp; Towing Verify Page</div>
+          <div id="qr-plate-hdr" class="text-lg font-black font-mono">AA0V-P3206</div>
+        </div>
+        <button type="button" data-close="qr-modal" class="w-8 h-8 rounded-full bg-black/15 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 text-center space-y-3.5">
+        <div id="qr-status-pill"></div>
+        <div class="bg-white p-3 rounded-2xl inline-block">
+          <svg viewBox="0 0 100 100" class="w-32 h-32" fill="#09090B">
+            <rect x="4" y="4" width="26" height="26" rx="3"/><rect x="9" y="9" width="16" height="16" fill="#fff"/><rect x="13" y="13" width="8" height="8"/>
+            <rect x="70" y="4" width="26" height="26" rx="3"/><rect x="75" y="9" width="16" height="16" fill="#fff"/><rect x="79" y="13" width="8" height="8"/>
+            <rect x="4" y="70" width="26" height="26" rx="3"/><rect x="9" y="75" width="16" height="16" fill="#fff"/><rect x="13" y="79" width="8" height="8"/>
+            <rect x="38" y="10" width="8" height="8"/><rect x="52" y="12" width="6" height="14"/>
+            <rect x="12" y="42" width="12" height="6"/><rect x="36" y="38" width="12" height="12"/><rect x="54" y="42" width="10" height="6"/><rect x="72" y="38" width="14" height="8"/>
+            <rect x="38" y="64" width="10" height="8"/><rect x="54" y="62" width="6" height="14"/><rect x="68" y="66" width="14" height="8"/><rect x="44" y="84" width="14" height="6"/><rect x="70" y="82" width="16" height="8"/>
+          </svg>
+        </div>
+        <div id="qr-url" class="text-[10px] font-mono text-zinc-400 bg-surface border border-zinc-800 rounded-lg px-2.5 py-1.5 truncate"></div>
+        <div id="qr-details" class="bg-surface border border-zinc-800 rounded-2xl p-3.5 text-left text-xs space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'riders_admin_standalone_v2';
+    let currentTab = 'owners';
+    let selectedOwnerId = null;
+    let cancelBikeId = null;
+    let adminChart = null;
+
+    function defaultData() {
+      return {
+        owners: [
+          { id: 'ow-maasey', name: 'MaaSeY RenTals', type: 'Verified Fleet', phone: '+960 9550308', island: 'Hulhumalé Phase 1', bank: 'BML · 7730000123456', rating: 4.9, verified: true, joined: 'Nov 2026' },
+          { id: 'ow-ahmed', name: 'Ahmed R.', type: 'Solo Owner', phone: '+960 7781122', island: 'Hulhumalé Phase 1', bank: 'MIB · 9010000451200', rating: 4.8, verified: true, joined: 'Dec 2026' },
+          { id: 'ow-hussain', name: 'Hussain S.', type: 'Solo Owner', phone: '+960 9912244', island: 'Malé City', bank: 'BML · 7730000889911', rating: 4.7, verified: false, joined: 'Dec 2026' },
+          { id: 'ow-mali', name: 'Mohamed Ali', type: 'Solo Owner', phone: '+960 7654321', island: 'Malé City', bank: 'BML · 7730000556677', rating: 5.0, verified: false, joined: 'Dec 2026' },
+          { id: 'ow-ali', name: 'Ali Hassan', type: 'Solo Owner', phone: '+960 9883322', island: 'Hulhumalé Phase 2', bank: 'MIB · 9010000998822', rating: 4.6, verified: true, joined: 'Oct 2026' }
+        ],
+        bikes: [
+          { id: 'm1', ownerId: 'ow-ahmed', title: 'Honda Air Blade 125', make: 'Honda', cc: '125cc', plate: 'AA0V-P3206', island: 'Hulhumalé Phase 1', owner: 'Ahmed R.', daily: 250, status: 'approved', note: '' },
+          { id: 'm2', ownerId: 'ow-maasey', title: 'Yamaha NMAX 125', make: 'Yamaha', cc: '125cc', plate: 'AA0V-N8821', island: 'Hulhumalé Phase 1', owner: 'MaaSeY RenTals', daily: 280, status: 'approved', note: '' },
+          { id: 'm6', ownerId: 'ow-maasey', title: 'Honda PCX 160 Matte', make: 'Honda', cc: '160cc', plate: 'AA0V-P2338', island: 'Hulhumalé Phase 1', owner: 'MaaSeY RenTals', daily: 380, status: 'approved', note: '' },
+          { id: 'm3', ownerId: 'ow-hussain', title: 'Honda Vario 125', make: 'Honda', cc: '125cc', plate: 'AA0V-V1180', island: 'Malé City', owner: 'Hussain S.', daily: 250, status: 'pending', note: 'New registration submitted' },
+          { id: 'm4', ownerId: 'ow-mali', title: 'Yamaha NMAX 155', make: 'Yamaha', cc: '155cc', plate: 'AA0V-N4102', island: 'Malé City', owner: 'Mohamed Ali', daily: 280, status: 'pending', note: 'Awaiting document check' },
+          { id: 'm5', ownerId: 'ow-ali', title: 'Honda PCX 160', make: 'Honda', cc: '160cc', plate: 'AA0V-P9011', island: 'Hulhumalé Phase 2', owner: 'Ali Hassan', daily: 350, status: 'suspended', note: 'Insurance renewal overdue' }
+        ],
+        bookings: [
+          { id: 'b1', code: '#NRVMYTIC', bikeId: 'm1', renter: 'Wajeeh Mohamed', dates: 'Dec 20 – Dec 21, 2026', amount: 250, pay: 'online', payStatus: 'paid', slipFlag: 'fresh', status: 'active' },
+          { id: 'b2', code: '#VOKWP2GQ', bikeId: 'm2', renter: 'Rahumathullah I.', dates: 'Dec 21 – Dec 22, 2026', amount: 280, pay: 'online', payStatus: 'pending', slipFlag: 'old', status: 'awaiting_payment' },
+          { id: 'b3', code: '#I1LFUPNL', bikeId: 'm1', renter: 'Mohamed Nauhaan', dates: 'Dec 15 – Dec 18, 2026', amount: 750, pay: 'online', payStatus: 'paid', slipFlag: 'fresh', status: 'completed' },
+          { id: 'b4', code: '#PCMTT4NH', bikeId: 'm2', renter: 'Mohamed Alson Ali', dates: 'Dec 19, 2026 (12h)', amount: 180, pay: 'cash', payStatus: 'unpaid', slipFlag: null, status: 'cancelled' }
+        ]
+      };
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return defaultData();
+    }
+    function saveData() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    let data = loadData();
+    const fmt = n => 'MVR ' + Number(n || 0).toLocaleString('en-US');
+
+    function toast(msg, tone = 'gold') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const border = tone === 'red' ? 'border-red-500/60' : tone === 'green' ? 'border-emerald-500/60' : 'border-gold-500/60';
+      el.className = `pointer-events-auto bg-surface border ${border} rounded-2xl px-4 py-2.5 text-xs font-semibold text-white shadow-2xl fade-in`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 2800);
+    }
+
+    function statusBadge(s) {
+      const map = {
+        approved: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+        pending: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        cancelled: 'bg-red-500/15 text-red-400 border-red-500/35',
+        suspended: 'bg-zinc-700/60 text-zinc-300 border-zinc-600',
+        active: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+        awaiting_payment: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        completed: 'bg-blue-500/15 text-blue-300 border-blue-500/35'
+      };
+      return `<span class="inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wider ${map[s] || 'bg-zinc-800 text-zinc-300 border-zinc-700'}">${s.replace('_', ' ')}</span>`;
+    }
+
+    function render() {
+      const pending = data.bikes.filter(b => b.status === 'pending').length;
+      const approved = data.bikes.filter(b => b.status === 'approved').length;
+      const slipped = data.bookings.filter(b => b.slipFlag === 'old').length;
+
+      document.getElementById('nav-pending-badge').textContent = pending;
+      document.getElementById('nav-pending-badge').classList.toggle('hidden', pending === 0);
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === currentTab;
+        btn.className = `tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${active ? 'gold-gradient text-black shadow' : 'text-zinc-400 hover:text-white'}`;
+      });
+
+      ['owners', 'verifications', 'bookings', 'overview'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', currentTab !== t);
+      });
+
+      document.getElementById('kpi-row').innerHTML = `
+        <div class="bg-surface border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Pending Verifications</div>
+          <div class="text-2xl font-black text-gold-500 mt-1">${pending}</div>
+        </div>
+        <div class="bg-surface border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Approved Live Bikes</div>
+          <div class="text-2xl font-black text-emerald-400 mt-1">${approved}</div>
+        </div>
+        <div class="bg-surface border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Total Bookings</div>
+          <div class="text-2xl font-black text-white mt-1">${data.bookings.length}</div>
+        </div>
+        <div class="bg-surface border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">AI &gt;12h Slip Alerts</div>
+          <div class="text-2xl font-black ${slipped > 0 ? 'text-amber-400' : 'text-white'} mt-1">${slipped}</div>
+        </div>
+      `;
+
+      renderOwners();
+      renderVerifications();
+      renderBookings();
+      if (currentTab === 'overview') setTimeout(drawChart, 20);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function initials(name) {
+      return (name || 'O').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+    }
+
+    function renderOwners() {
+      const dir = document.getElementById('owners-directory-view');
+      const det = document.getElementById('owner-detail-view');
+      if (selectedOwnerId) {
+        const ow = data.owners.find(x => x.id === selectedOwnerId);
+        if (!ow) { selectedOwnerId = null; }
+        else {
+          dir.classList.add('hidden');
+          det.classList.remove('hidden');
+          const owBikes = data.bikes.filter(b => b.ownerId === ow.id);
+          const owBikeIds = owBikes.map(b => b.id);
+          const owBookings = data.bookings.filter(bk => owBikeIds.includes(bk.bikeId));
+          const revenue = owBookings.filter(bk => bk.payStatus === 'paid').reduce((sum, bk) => sum + Number(bk.amount || 0), 0);
+
+          document.getElementById('owner-profile-header').innerHTML = `
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="w-16 h-16 rounded-2xl gold-gradient flex items-center justify-center text-black font-black text-xl shrink-0">${initials(ow.name)}</div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-xl font-black text-white truncate">${ow.name}</h2>
+                  ${ow.verified ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-[10px] font-bold uppercase">Verified Owner</span>' : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-bold uppercase">Unverified</span>'}
+                </div>
+                <div class="text-xs text-zinc-400 mt-1">${ow.type} · ${ow.island} · Joined ${ow.joined}</div>
+                <div class="text-xs text-zinc-300 mt-0.5 font-mono">${ow.phone} · ${ow.bank}</div>
+              </div>
+            </div>
+            <div class="text-left sm:text-right shrink-0">
+              <div class="text-sm font-bold text-gold-400">★ ${ow.rating.toFixed(1)} rating</div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">Owner Profile ID: ${ow.id}</div>
+            </div>
+          `;
+
+          document.getElementById('owner-profile-kpis').innerHTML = `
+            <div class="bg-surface border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase tracking-wider text-zinc-400">Owner Bikes</div><div class="text-2xl font-black text-white mt-0.5">${owBikes.length}</div></div>
+            <div class="bg-surface border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase tracking-wider text-zinc-400">Approved Live</div><div class="text-2xl font-black text-emerald-400 mt-0.5">${owBikes.filter(b => b.status === 'approved').length}</div></div>
+            <div class="bg-surface border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase tracking-wider text-zinc-400">Owner Bookings</div><div class="text-2xl font-black text-gold-500 mt-0.5">${owBookings.length}</div></div>
+            <div class="bg-surface border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase tracking-wider text-zinc-400">Paid Revenue</div><div class="text-xl font-black text-white mt-1">${fmt(revenue)}</div></div>
+          `;
+
+          document.getElementById('owner-profile-bikes').innerHTML = owBikes.map(b => `
+            <div class="bg-surface border border-zinc-800 rounded-2xl p-4 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-gold-400">${b.make} · ${b.plate}</div>
+                  <div class="font-bold text-white text-sm">${b.title}</div>
+                  <div class="text-[11px] text-zinc-400">${b.island} · ${fmt(b.daily)} / day</div>
+                </div>
+                ${statusBadge(b.status)}
+              </div>
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                ${b.status !== 'approved' ? `<button type="button" data-approve="${b.id}" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-black font-bold text-[11px]">Approve</button>` : ''}
+                ${(b.status === 'pending' || b.status === 'approved') ? `<button type="button" data-cancel-verif="${b.id}" class="px-3 py-1.5 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 font-bold text-[11px]">Cancel Verif.</button>` : ''}
+                ${b.status === 'approved' ? `<button type="button" data-suspend="${b.id}" class="px-3 py-1.5 rounded-lg bg-panel border border-zinc-700 text-zinc-300 font-semibold text-[11px]">Suspend</button>` : ''}
+                <button type="button" data-open-qr="${b.id}" class="ml-auto px-3 py-1.5 rounded-lg bg-panel border border-gold-500/40 text-gold-400 font-bold text-[11px]">Verify QR</button>
+              </div>
+            </div>
+          `).join('') || `<div class="col-span-full bg-surface border border-zinc-800 rounded-2xl p-6 text-center text-xs text-zinc-400">No bikes registered under this owner.</div>`;
+
+          document.getElementById('owner-profile-bookings').innerHTML = owBookings.map(bk => {
+            const bike = data.bikes.find(x => x.id === bk.bikeId) || { title: 'Unknown', plate: '—', id: '' };
+            return `
+              <tr class="hover:bg-panel/50">
+                <td class="px-4 py-3 font-mono font-bold text-zinc-200">${bk.code}</td>
+                <td class="px-4 py-3"><div class="font-bold text-white">${bike.title}</div><div class="text-[11px] font-mono text-gold-400">${bike.plate}</div></td>
+                <td class="px-4 py-3 text-zinc-200">${bk.renter}</td>
+                <td class="px-4 py-3"><div class="text-zinc-300">${bk.dates}</div><div class="text-[11px] font-bold text-white">${fmt(bk.amount)}</div></td>
+                <td class="px-4 py-3 space-y-1">${statusBadge(bk.status)}${bk.slipFlag === 'old' ? '<div class="text-[10px] font-bold text-amber-300">⚠️ Slip &gt;12h</div>' : ''}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                  ${bike.id ? `<button type="button" data-open-qr="${bike.id}" class="px-2.5 py-1 rounded-lg bg-panel border border-gold-500/40 text-gold-400 font-bold text-[11px]">QR</button>` : ''}
+                  ${['pending', 'awaiting_payment', 'active'].includes(bk.status) ? `<button type="button" data-cancel-bk="${bk.id}" class="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 font-bold text-[11px]">Cancel</button>` : ''}
+                </td>
+              </tr>
+            `;
+          }).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-zinc-500">No bookings for this owner yet.</td></tr>`;
+          return;
+        }
+      }
+
+      dir.classList.remove('hidden');
+      det.classList.add('hidden');
+      const q = (document.getElementById('owner-search')?.value || '').toLowerCase().trim();
+      const filtered = data.owners.filter(ow => !q || `${ow.name} ${ow.phone} ${ow.island} ${ow.type}`.toLowerCase().includes(q));
+      document.getElementById('owners-grid').innerHTML = filtered.map(ow => {
+        const owBikes = data.bikes.filter(b => b.ownerId === ow.id);
+        const owIds = owBikes.map(b => b.id);
+        const owBookings = data.bookings.filter(bk => owIds.includes(bk.bikeId));
+        return `
+          <article class="bg-surface border border-zinc-800 hover:border-gold-500/50 rounded-2xl p-4 flex flex-col gap-3 transition">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-xl gold-gradient flex items-center justify-center text-black font-black text-base shrink-0">${initials(ow.name)}</div>
+              <div class="min-w-0 flex-1">
+                <div class="font-extrabold text-white text-sm truncate">${ow.name}</div>
+                <div class="text-[11px] text-zinc-400 truncate">${ow.type} · ${ow.island}</div>
+                <div class="text-[11px] font-mono text-zinc-500">${ow.phone}</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-center text-xs bg-obsidian border border-zinc-800 rounded-xl p-2.5">
+              <div><div class="font-black text-white text-base">${owBikes.length}</div><div class="text-[10px] text-zinc-400">Bikes</div></div>
+              <div class="border-l border-zinc-800"><div class="font-black text-gold-400 text-base">${owBookings.length}</div><div class="text-[10px] text-zinc-400">Bookings</div></div>
+            </div>
+            <button type="button" data-open-owner="${ow.id}" class="w-full py-2.5 rounded-xl gold-gradient text-black font-extrabold text-xs hover:brightness-105 transition">
+              View Owner Profile →
+            </button>
+          </article>
+        `;
+      }).join('') || `<div class="col-span-full bg-surface border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No owners match your search.</div>`;
+    }
+
+    function renderVerifications() {
+      const f = document.getElementById('verif-filter').value;
+      const list = f === 'all' ? data.bikes : data.bikes.filter(b => b.status === f);
+      document.getElementById('verif-list').innerHTML = list.map(b => `
+        <article class="bg-surface border ${b.status === 'pending' ? 'border-amber-500/40' : 'border-zinc-800'} rounded-2xl p-4 flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-gold-400">${b.make} · ${b.plate}</div>
+              <h3 class="font-extrabold text-base text-white mt-0.5">${b.title}</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Owner: <button type="button" data-open-owner="${b.ownerId}" class="text-gold-400 hover:underline font-semibold">${b.owner}</button> · ${b.island}</p>
+            </div>
+            <div class="text-right shrink-0 space-y-1">
+              ${statusBadge(b.status)}
+              <div class="text-xs font-black text-white">${fmt(b.daily)}<span class="text-[10px] text-zinc-500 font-normal">/d</span></div>
+            </div>
+          </div>
+          ${b.note ? `<div class="text-[11px] text-zinc-300 bg-obsidian border border-zinc-800 rounded-xl px-3 py-2">${b.note}</div>` : ''}
+          <div class="flex flex-wrap gap-2 pt-1">
+            ${b.status !== 'approved' ? `<button type="button" data-approve="${b.id}" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs">Approve</button>` : ''}
+            ${b.status === 'pending' || b.status === 'approved' ? `<button type="button" data-cancel-verif="${b.id}" class="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-400 font-bold text-xs">Cancel Verification</button>` : ''}
+            ${b.status === 'approved' ? `<button type="button" data-suspend="${b.id}" class="px-3 py-2 rounded-xl bg-panel border border-zinc-700 text-zinc-300 font-semibold text-xs">Suspend</button>` : ''}
+            <button type="button" data-open-qr="${b.id}" class="ml-auto px-3 py-2 rounded-xl bg-panel border border-gold-500/40 text-gold-400 font-bold text-xs flex items-center gap-1">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Verify Page
+            </button>
+          </div>
+        </article>
+      `).join('') || `<div class="col-span-full bg-surface border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No verification requests match this filter.</div>`;
+    }
+
+    function renderBookings() {
+      const q = (document.getElementById('bk-search').value || '').toLowerCase().trim();
+      const f = document.getElementById('bk-filter').value;
+      const list = data.bookings.filter(bk => {
+        const bike = data.bikes.find(x => x.id === bk.bikeId) || {};
+        if (f !== 'all' && bk.status !== f) return false;
+        if (q && !`${bk.code} ${bk.renter} ${bike.title} ${bike.plate}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('bookings-tbody').innerHTML = list.map(bk => {
+        const bike = data.bikes.find(x => x.id === bk.bikeId) || { title: 'Unknown', plate: '—', id: '' };
+        return `
+          <tr class="hover:bg-panel/50 transition">
+            <td class="px-4 py-3 font-mono font-bold text-zinc-200">${bk.code}</td>
+            <td class="px-4 py-3">
+              <div class="font-bold text-white">${bike.title}</div>
+              <div class="text-[11px] text-gold-400 font-mono">${bike.plate}</div>
+            </td>
+            <td class="px-4 py-3 text-zinc-200">${bk.renter}</td>
+            <td class="px-4 py-3">
+              <div class="text-zinc-300">${bk.dates}</div>
+              <div class="text-[11px] font-bold text-white">${fmt(bk.amount)} · ${bk.pay}</div>
+            </td>
+            <td class="px-4 py-3 space-y-1">
+              ${statusBadge(bk.status)}
+              ${bk.slipFlag === 'old' ? `<div class="text-[10px] font-bold text-amber-300">⚠️ Slip &gt;12h old</div>` : ''}
+            </td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+              ${bike.id ? `<button type="button" data-open-qr="${bike.id}" class="px-2.5 py-1.5 rounded-lg bg-panel border border-gold-500/40 text-gold-400 font-bold text-[11px]">Bike QR</button>` : ''}
+              ${['pending', 'awaiting_payment', 'active'].includes(bk.status) ? `<button type="button" data-cancel-bk="${bk.id}" class="px-2.5 py-1.5 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 font-bold text-[11px]">Cancel</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-zinc-500">No bookings found.</td></tr>`;
+    }
+
+    function drawChart() {
+      const c = document.getElementById('admin-chart');
+      if (!c || typeof Chart === 'undefined') return;
+      if (adminChart) adminChart.destroy();
+      const range = document.getElementById('chart-range').value;
+      const sets = {
+        week: { labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], vals: [5, 8, 6, 12, 14, 19, 16] },
+        month: { labels: ['1', '5', '10', '15', '20', '25', '30'], vals: [12, 24, 19, 32, 41, 38, 48] },
+        year: { labels: ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov', 'Dec'], vals: [60, 88, 102, 130, 125, 168, 192] }
+      }[range];
+      adminChart = new Chart(c.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: sets.labels,
+          datasets: [{
+            label: 'Bookings',
+            data: sets.vals,
+            borderColor: '#FACC15',
+            backgroundColor: 'rgba(250,204,21,0.16)',
+            borderWidth: 2.5,
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4,
+            pointBackgroundColor: '#FACC15'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#71717A' } },
+            y: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#71717A' } }
+          }
+        }
+      });
+    }
+
+    // Events
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => { currentTab = btn.dataset.tab; if (currentTab !== 'owners') selectedOwnerId = null; render(); }));
+    document.getElementById('owner-search').addEventListener('input', () => { renderOwners(); if (window.lucide) lucide.createIcons(); });
+    document.getElementById('back-to-owners-btn').addEventListener('click', () => { selectedOwnerId = null; render(); });
+    document.getElementById('verif-filter').addEventListener('change', render);
+    document.getElementById('bk-filter').addEventListener('change', renderBookings);
+    document.getElementById('bk-search').addEventListener('input', renderBookings);
+    document.getElementById('chart-range').addEventListener('change', drawChart);
+    document.getElementById('reset-btn').addEventListener('click', () => { data = defaultData(); saveData(); render(); toast('Sample data reset', 'gold'); });
+
+    document.getElementById('cancel-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const b = data.bikes.find(x => x.id === cancelBikeId);
+      if (b) {
+        b.status = 'cancelled';
+        b.note = 'Verification cancelled: ' + document.getElementById('cancel-reason').value.trim();
+        saveData();
+        document.getElementById('cancel-modal').classList.add('hidden');
+        document.getElementById('cancel-reason').value = '';
+        render();
+        toast(`Cancelled verification for ${b.plate}`, 'red');
+      }
+    });
+
+    document.addEventListener('click', e => {
+      const openOw = e.target.closest('[data-open-owner]');
+      if (openOw) {
+        selectedOwnerId = openOw.dataset.openOwner;
+        currentTab = 'owners';
+        render();
+        return;
+      }
+
+      const closeBtn = e.target.closest('[data-close]');
+      if (closeBtn) { document.getElementById(closeBtn.dataset.close).classList.add('hidden'); return; }
+
+      const appBtn = e.target.closest('[data-approve]');
+      if (appBtn) {
+        const b = data.bikes.find(x => x.id === appBtn.dataset.approve);
+        if (b) { b.status = 'approved'; b.note = 'Approved by Admin'; saveData(); render(); toast(`${b.title} approved & live`, 'green'); }
+        return;
+      }
+
+      const susBtn = e.target.closest('[data-suspend]');
+      if (susBtn) {
+        const b = data.bikes.find(x => x.id === susBtn.dataset.suspend);
+        if (b) { b.status = 'suspended'; b.note = 'Suspended by Admin'; saveData(); render(); toast(`${b.plate} suspended`, 'red'); }
+        return;
+      }
+
+      const cvBtn = e.target.closest('[data-cancel-verif]');
+      if (cvBtn) {
+        cancelBikeId = cvBtn.dataset.cancelVerif;
+        const b = data.bikes.find(x => x.id === cancelBikeId);
+        document.getElementById('cancel-target-label').textContent = `Cancelling verification for ${b?.title} (${b?.plate}). This removes the bike from active listing review.`;
+        document.getElementById('cancel-modal').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      const cbBtn = e.target.closest('[data-cancel-bk]');
+      if (cbBtn) {
+        const bk = data.bookings.find(x => x.id === cbBtn.dataset.cancelBk);
+        if (bk) { bk.status = 'cancelled'; saveData(); render(); toast(`Booking ${bk.code} cancelled`, 'red'); }
+        return;
+      }
+
+      const qrBtn = e.target.closest('[data-open-qr]');
+      if (qrBtn) {
+        const b = data.bikes.find(x => x.id === qrBtn.dataset.openQr);
+        if (!b) return;
+        const activeBk = data.bookings.find(x => x.bikeId === b.id && x.status === 'active');
+        document.getElementById('qr-plate-hdr').textContent = b.plate;
+        document.getElementById('qr-url').textContent = `verify.html?bike=${encodeURIComponent(b.plate)}`;
+        document.getElementById('qr-status-pill').innerHTML = activeBk
+          ? statusBadge('active')
+          : statusBadge(b.status);
+        document.getElementById('qr-details').innerHTML = `
+          <div class="flex justify-between"><span class="text-zinc-400">Vehicle</span><span class="font-bold text-white">${b.title}</span></div>
+          <div class="flex justify-between"><span class="text-zinc-400">Owner</span><span class="text-white font-semibold">${b.owner}</span></div>
+          <div class="flex justify-between"><span class="text-zinc-400">Current Rider</span><span class="text-white font-semibold">${activeBk ? activeBk.renter : 'None (Parked)'}</span></div>
+          <div class="flex justify-between"><span class="text-zinc-400">Window</span><span class="text-zinc-200">${activeBk ? activeBk.dates : '—'}</span></div>
+        `;
+        document.getElementById('qr-modal').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+    });
+
+    render();
+  </script>
+<script>window.__RIDERS_IS_ADMIN = true;</script>
+<script>
+  window.RIDERS_SB_URL = 'https://csbqwgacqpshjpgwybcb.supabase.co';
+  window.RIDERS_SB_KEY = 'sb_publishable_df4TRXZntnybpigFfjMI1g_8K2noY97';
+  window.ridersSb = window.supabase.createClient(window.RIDERS_SB_URL, window.RIDERS_SB_KEY);
+
+  (function() {
+    const isAdmin = window.__RIDERS_IS_ADMIN === true;
+
+    function createPill() {
+      if (document.getElementById('sb-live-pill')) return;
+      const bar = document.createElement('div');
+      bar.id = 'sb-live-pill';
+      bar.style.cssText = 'position:fixed;left:12px;bottom:84px;z-index:9990;display:flex;align-items:center;gap:8px;background:rgba(9,9,11,0.92);border:1px solid #27272A;color:#FAFAFA;padding:6px 11px;border-radius:999px;font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:600;backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,0.45);';
+      bar.innerHTML = `
+        <span id="sb-pill-dot" style="width:7px;height:7px;border-radius:50%;background:#F59E0B;display:inline-block;"></span>
+        <span id="sb-pill-label">Supabase</span>
+        <button id="sb-pill-auth" style="background:#FACC15;color:#09090B;border:0;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:800;cursor:pointer;">Sign In</button>
+      `;
+      document.body.appendChild(bar);
+      if (isAdmin) bar.style.bottom = '16px';
+      document.getElementById('sb-pill-auth').onclick = openSbAuthModal;
+    }
+
+    function createAuthModal() {
+      if (document.getElementById('sb-auth-modal')) return;
+      const wrap = document.createElement('div');
+      wrap.id = 'sb-auth-modal';
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+      wrap.innerHTML = `
+        <div style="background:#121216;border:1px solid #27272A;border-radius:20px;width:100%;max-width:380px;padding:20px;color:#FAFAFA;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-size:16px;font-weight:800;">${isAdmin ? 'RIDERS Admin Sign In' : 'RIDERS Account'}</div>
+            <button id="sb-auth-close" style="background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;width:30px;height:30px;border-radius:50%;cursor:pointer;">✕</button>
+          </div>
+          <div id="sb-auth-msg" style="font-size:12px;color:#A1A1AA;margin-bottom:10px;"></div>
+          <div id="sb-auth-form">
+            <input id="sb-name" placeholder="Full name (for sign up)" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:8px;display:${isAdmin ? 'none' : 'block'};" />
+            <input id="sb-email" type="email" placeholder="Email" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:8px;" />
+            <input id="sb-pass" type="password" placeholder="Password" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px;" />
+            <div style="display:flex;gap:8px;">
+              <button id="sb-btn-in" style="flex:1;background:#FACC15;color:#09090B;border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;cursor:pointer;">Sign In</button>
+              ${isAdmin ? '' : '<button id="sb-btn-up" style="flex:1;background:transparent;color:#FAFAFA;border:1px solid #27272A;border-radius:10px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;">Sign Up</button>'}
+            </div>
+          </div>
+          <div id="sb-auth-signed" style="display:none;">
+            <div id="sb-user-info" style="font-size:13px;color:#D4D4D8;margin-bottom:12px;line-height:1.6;"></div>
+            <button id="sb-btn-out" style="width:100%;background:rgba(239,68,68,0.16);color:#FCA5A5;border:1px solid rgba(239,68,68,0.45);border-radius:10px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;">Sign Out</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      document.getElementById('sb-auth-close').onclick = () => wrap.style.display = 'none';
+      document.getElementById('sb-btn-in').onclick = doSignIn;
+      const upBtn = document.getElementById('sb-btn-up');
+      if (upBtn) upBtn.onclick = doSignUp;
+      document.getElementById('sb-btn-out').onclick = doSignOut;
+    }
+
+    function openSbAuthModal() {
+      createAuthModal();
+      document.getElementById('sb-auth-modal').style.display = 'flex';
+      updateAuthUI();
+    }
+
+    function setMsg(txt, err) {
+      const el = document.getElementById('sb-auth-msg');
+      if (!el) return;
+      el.textContent = txt;
+      el.style.color = err ? '#FCA5A5' : '#86EFAC';
+    }
+
+    async function doSignIn() {
+      const email = document.getElementById('sb-email').value.trim();
+      const password = document.getElementById('sb-pass').value;
+      const { error } = await window.ridersSb.auth.signInWithPassword({ email, password });
+      if (error) return setMsg(error.message, true);
+      setMsg('Signed in!', false);
+      await updateAuthUI();
+      await syncFromSupabase();
+    }
+
+    async function doSignUp() {
+      const email = document.getElementById('sb-email').value.trim();
+      const password = document.getElementById('sb-pass').value;
+      const display_name = document.getElementById('sb-name').value.trim();
+      const { error } = await window.ridersSb.auth.signUp({ email, password, options: { data: { display_name } } });
+      if (error) return setMsg(error.message, true);
+      setMsg('Account created! Check email if confirmation is enabled.', false);
+      await updateAuthUI();
+    }
+
+    async function doSignOut() {
+      await window.ridersSb.auth.signOut();
+      await updateAuthUI();
+    }
+
+    async function updateAuthUI() {
+      const { data: { session } } = await window.ridersSb.auth.getSession();
+      const user = session?.user;
+      const authBtn = document.getElementById('sb-pill-auth');
+      if (authBtn) authBtn.textContent = user ? (user.email.split('@')[0].slice(0, 12)) : 'Sign In';
+      const form = document.getElementById('sb-auth-form');
+      const signed = document.getElementById('sb-auth-signed');
+      if (form && signed) {
+        form.style.display = user ? 'none' : 'block';
+        signed.style.display = user ? 'block' : 'none';
+        if (user) {
+          document.getElementById('sb-user-info').innerHTML = 'Signed in as <strong>' + user.email + '</strong>';
+        }
+      }
+    }
+
+    async function syncFromSupabase() {
+      const dot = document.getElementById('sb-pill-dot');
+      const lbl = document.getElementById('sb-pill-label');
+      try {
+        const { data: bikes, error: bErr } = await window.ridersSb.from('motorcycles').select('*');
+        if (bErr) throw bErr;
+        if (dot) dot.style.background = '#22C55E';
+        if (lbl) lbl.textContent = bikes.length ? ('Live · ' + bikes.length + ' bikes') : 'Live · Preview';
+
+        if (bikes.length && typeof state !== 'undefined' && Array.isArray(state.bikes)) {
+          const mapped = bikes.map(b => ({
+            id: b.id,
+            title: b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter',
+            make: b.make || '',
+            model: b.model || '',
+            year: b.year || 2024,
+            plate: b.plate_number || b.plate || '—',
+            island: b.island || 'Malé',
+            atoll: b.atoll || 'Kaafu',
+            description: b.description || '',
+            hourly: Number(b.hourly_price || 75),
+            halfDay: Number(b.half_day_price || 200),
+            daily: Number(b.daily_price || 350),
+            status: b.status || 'approved',
+            available: (b.status || 'approved') !== 'suspended',
+            owner: b.owner_name || 'Verified Owner',
+            rating: 4.9,
+            trips: 0,
+            img: b.image_url || (state.bikes[0] ? state.bikes[0].img : '')
+          }));
+          // Merge live Supabase rows on top of existing UI state
+          const ids = new Set(mapped.map(x => x.id));
+          state.bikes = [...mapped, ...state.bikes.filter(x => !ids.has(x.id))];
+          if (typeof render === 'function') render();
+        }
+      } catch (err) {
+        if (dot) dot.style.background = '#EF4444';
+        if (lbl) lbl.textContent = 'Supabase Offline';
+        console.warn('Supabase sync note:', err);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      createPill();
+      updateAuthUI();
+      syncFromSupabase();
+      window.ridersSb.channel('riders-design-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'motorcycles' }, syncFromSupabase)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncFromSupabase)
+        .subscribe();
+    });
+  })();
+</script>
+
+</body>
+</html>
