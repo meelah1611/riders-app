@@ -1,0 +1,14 @@
+{
+  "appId": "mv.riders.app",
+  "appName": "RIDERS",
+  "webDir": "www",
+  "backgroundColor": "#09090B",
+  "server": {
+    "url": "https://meelah1611.github.io/riders-app/",
+    "cleartext": false,
+    "allowNavigation": [
+      "meelah1611.github.io",
+      "fchgicwoccqyzmjewudb.supabase.co"
+    ]
+  }
+}
