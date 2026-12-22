@@ -792,10 +792,28 @@
         try {
           const { data, error } = await client.auth.signInWithPassword({ email, password });
           if (error) return setAlert(error.message, 'err');
-          const { data: prof } = await client.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
-          if (!prof || prof.role !== 'admin') {
+          // Check via SECURITY DEFINER rpc('is_admin') first, then fallback to profiles.role
+          let isAdm = false;
+          let checkErr = '';
+          const rpcRes = await client.rpc('is_admin');
+          if (!rpcRes.error && rpcRes.data === true) {
+            isAdm = true;
+          } else {
+            if (rpcRes.error) checkErr = rpcRes.error.message;
+            const pRes = await client.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
+            if (pRes.data && pRes.data.role === 'admin') {
+              isAdm = true;
+            } else if (pRes.error) {
+              checkErr = pRes.error.message;
+            } else if (!pRes.data) {
+              checkErr = 'No profile row found for this account.';
+            } else {
+              checkErr = 'Account role is "' + pRes.data.role + '" (must be "admin").';
+            }
+          }
+          if (!isAdm) {
             await client.auth.signOut();
-            return setAlert('Access denied: Admin account required.', 'err');
+            return setAlert('Access denied: ' + (checkErr || 'Admin account required.'), 'err');
           }
           gate.classList.add('hidden');
           ensureSignOutBtn(data.user);
