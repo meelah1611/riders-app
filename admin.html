@@ -41,7 +41,7 @@
     ::-webkit-scrollbar-thumb { background: #2D303B; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #FACC15; }
   </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script> <style>   #riders-auth-screen input, #admin-auth-gate input { color-scheme: dark; }   #riders-auth-screen input:-webkit-autofill,   #riders-auth-screen input:-webkit-autofill:hover,   #riders-auth-screen input:-webkit-autofill:focus,   #admin-auth-gate input:-webkit-autofill,   #admin-auth-gate input:-webkit-autofill:hover,   #admin-auth-gate input:-webkit-autofill:focus {     -webkit-text-fill-color: #FAFAFA !important;     -webkit-box-shadow: 0 0 0 1000px #18181B inset !important;     box-shadow: 0 0 0 1000px #18181B inset !important;     caret-color: #FAFAFA !important;   } </style> 
 </head>
 <body class="min-h-screen bg-obsidian text-zinc-100 antialiased">
 
@@ -716,7 +716,7 @@
 
 <script>
   (function() {
-    const client = window.supabase.createClient('https://csbqwgacqpshjpgwybcb.supabase.co', 'sb_publishable_df4TRXZntnybpigFfjMI1g_8K2noY97');
+    const client = window.supabase.createClient('https://fchgicwoccqyzmjewudb.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZjaGdpY3dvY2NxeXptamV3dWRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3ODgzMzUsImV4cCI6MjExMzM2NDMzNX0.pz9_GTn1MwgexQdaUG1_3frpd2YeU6Dmy_mnyVDZ5Jo');
     window.ridersAdminAuth = client;
 
     function setAlert(msg, kind) {
