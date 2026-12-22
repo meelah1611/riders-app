@@ -683,168 +683,120 @@
 
     render();
   </script>
-<script>window.__RIDERS_IS_ADMIN = true;</script>
-<script>
-  window.RIDERS_SB_URL = 'https://csbqwgacqpshjpgwybcb.supabase.co';
-  window.RIDERS_SB_KEY = 'sb_publishable_df4TRXZntnybpigFfjMI1g_8K2noY97';
-  window.ridersSb = window.supabase.createClient(window.RIDERS_SB_URL, window.RIDERS_SB_KEY);
 
-  (function() {
-    const isAdmin = window.__RIDERS_IS_ADMIN === true;
-
-    function createPill() {
-      if (document.getElementById('sb-live-pill')) return;
-      const bar = document.createElement('div');
-      bar.id = 'sb-live-pill';
-      bar.style.cssText = 'position:fixed;left:12px;bottom:84px;z-index:9990;display:flex;align-items:center;gap:8px;background:rgba(9,9,11,0.92);border:1px solid #27272A;color:#FAFAFA;padding:6px 11px;border-radius:999px;font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:600;backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,0.45);';
-      bar.innerHTML = `
-        <span id="sb-pill-dot" style="width:7px;height:7px;border-radius:50%;background:#F59E0B;display:inline-block;"></span>
-        <span id="sb-pill-label">Supabase</span>
-        <button id="sb-pill-auth" style="background:#FACC15;color:#09090B;border:0;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:800;cursor:pointer;">Sign In</button>
-      `;
-      document.body.appendChild(bar);
-      if (isAdmin) bar.style.bottom = '16px';
-      document.getElementById('sb-pill-auth').onclick = openSbAuthModal;
-    }
-
-    function createAuthModal() {
-      if (document.getElementById('sb-auth-modal')) return;
-      const wrap = document.createElement('div');
-      wrap.id = 'sb-auth-modal';
-      wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
-      wrap.innerHTML = `
-        <div style="background:#121216;border:1px solid #27272A;border-radius:20px;width:100%;max-width:380px;padding:20px;color:#FAFAFA;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <div style="font-size:16px;font-weight:800;">${isAdmin ? 'RIDERS Admin Sign In' : 'RIDERS Account'}</div>
-            <button id="sb-auth-close" style="background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;width:30px;height:30px;border-radius:50%;cursor:pointer;">✕</button>
-          </div>
-          <div id="sb-auth-msg" style="font-size:12px;color:#A1A1AA;margin-bottom:10px;"></div>
-          <div id="sb-auth-form">
-            <input id="sb-name" placeholder="Full name (for sign up)" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:8px;display:${isAdmin ? 'none' : 'block'};" />
-            <input id="sb-email" type="email" placeholder="Email" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:8px;" />
-            <input id="sb-pass" type="password" placeholder="Password" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px;" />
-            <div style="display:flex;gap:8px;">
-              <button id="sb-btn-in" style="flex:1;background:#FACC15;color:#09090B;border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;cursor:pointer;">Sign In</button>
-              ${isAdmin ? '' : '<button id="sb-btn-up" style="flex:1;background:transparent;color:#FAFAFA;border:1px solid #27272A;border-radius:10px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;">Sign Up</button>'}
-            </div>
-          </div>
-          <div id="sb-auth-signed" style="display:none;">
-            <div id="sb-user-info" style="font-size:13px;color:#D4D4D8;margin-bottom:12px;line-height:1.6;"></div>
-            <button id="sb-btn-out" style="width:100%;background:rgba(239,68,68,0.16);color:#FCA5A5;border:1px solid rgba(239,68,68,0.45);border-radius:10px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;">Sign Out</button>
-          </div>
+  <!-- ============ NATIVE RIDERS ADMIN LOGIN GATE ============ -->
+  <div id="admin-auth-gate" class="fixed inset-0 z-[95] bg-[#09090B] flex items-center justify-center p-5">
+    <div class="w-full max-w-sm bg-[#121216] border border-zinc-800 rounded-3xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-xl bg-[#FACC15] text-[#09090B] font-extrabold text-lg grid place-items-center">A</div>
+        <div>
+          <div class="text-white font-extrabold text-base leading-tight">RIDERS Admin</div>
+          <div class="text-zinc-400 text-xs">Authorized Access Only</div>
         </div>
-      `;
-      document.body.appendChild(wrap);
-      document.getElementById('sb-auth-close').onclick = () => wrap.style.display = 'none';
-      document.getElementById('sb-btn-in').onclick = doSignIn;
-      const upBtn = document.getElementById('sb-btn-up');
-      if (upBtn) upBtn.onclick = doSignUp;
-      document.getElementById('sb-btn-out').onclick = doSignOut;
-    }
+      </div>
 
-    function openSbAuthModal() {
-      createAuthModal();
-      document.getElementById('sb-auth-modal').style.display = 'flex';
-      updateAuthUI();
-    }
+      <div id="adm-alert" class="hidden mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border"></div>
 
-    function setMsg(txt, err) {
-      const el = document.getElementById('sb-auth-msg');
+      <form id="adm-login-form" class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Admin Email</label>
+          <input id="adm-email" type="email" required placeholder="admin@riders.mv" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#FACC15]" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Password</label>
+          <input id="adm-pass" type="password" required placeholder="••••••••" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#FACC15]" />
+        </div>
+        <button id="adm-submit" type="submit" class="w-full mt-1 py-3 rounded-2xl bg-[#FACC15] text-[#09090B] font-extrabold text-sm hover:brightness-105 transition">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+
+<script>
+  (function() {
+    const client = window.supabase.createClient('https://csbqwgacqpshjpgwybcb.supabase.co', 'sb_publishable_df4TRXZntnybpigFfjMI1g_8K2noY97');
+    window.ridersAdminAuth = client;
+
+    function setAlert(msg, kind) {
+      const el = document.getElementById('adm-alert');
       if (!el) return;
-      el.textContent = txt;
-      el.style.color = err ? '#FCA5A5' : '#86EFAC';
+      el.textContent = msg;
+      el.className = 'mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border ' + (
+        kind === 'ok'
+          ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+          : 'bg-red-500/10 border-red-500/40 text-red-300'
+      );
+      el.classList.remove('hidden');
     }
 
-    async function doSignIn() {
-      const email = document.getElementById('sb-email').value.trim();
-      const password = document.getElementById('sb-pass').value;
-      const { error } = await window.ridersSb.auth.signInWithPassword({ email, password });
-      if (error) return setMsg(error.message, true);
-      setMsg('Signed in!', false);
-      await updateAuthUI();
-      await syncFromSupabase();
-    }
-
-    async function doSignUp() {
-      const email = document.getElementById('sb-email').value.trim();
-      const password = document.getElementById('sb-pass').value;
-      const display_name = document.getElementById('sb-name').value.trim();
-      const { error } = await window.ridersSb.auth.signUp({ email, password, options: { data: { display_name } } });
-      if (error) return setMsg(error.message, true);
-      setMsg('Account created! Check email if confirmation is enabled.', false);
-      await updateAuthUI();
-    }
-
-    async function doSignOut() {
-      await window.ridersSb.auth.signOut();
-      await updateAuthUI();
-    }
-
-    async function updateAuthUI() {
-      const { data: { session } } = await window.ridersSb.auth.getSession();
-      const user = session?.user;
-      const authBtn = document.getElementById('sb-pill-auth');
-      if (authBtn) authBtn.textContent = user ? (user.email.split('@')[0].slice(0, 12)) : 'Sign In';
-      const form = document.getElementById('sb-auth-form');
-      const signed = document.getElementById('sb-auth-signed');
-      if (form && signed) {
-        form.style.display = user ? 'none' : 'block';
-        signed.style.display = user ? 'block' : 'none';
-        if (user) {
-          document.getElementById('sb-user-info').innerHTML = 'Signed in as <strong>' + user.email + '</strong>';
-        }
+    function ensureSignOutBtn(user) {
+      let btn = document.getElementById('adm-signout-chip');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.id = 'adm-signout-chip';
+        btn.type = 'button';
+        btn.style.cssText = 'position:fixed;top:14px;right:14px;z-index:70;background:rgba(18,18,22,0.92);border:1px solid #27272A;color:#FCA5A5;padding:6px 12px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;';
+        btn.textContent = 'Sign Out';
+        btn.onclick = async () => {
+          await client.auth.signOut();
+          document.getElementById('admin-auth-gate').classList.remove('hidden');
+          btn.style.display = 'none';
+        };
+        document.body.appendChild(btn);
       }
+      btn.style.display = user ? 'inline-flex' : 'none';
     }
 
-    async function syncFromSupabase() {
-      const dot = document.getElementById('sb-pill-dot');
-      const lbl = document.getElementById('sb-pill-label');
+    async function syncAdminLive() {
       try {
-        const { data: bikes, error: bErr } = await window.ridersSb.from('motorcycles').select('*');
-        if (bErr) throw bErr;
-        if (dot) dot.style.background = '#22C55E';
-        if (lbl) lbl.textContent = bikes.length ? ('Live · ' + bikes.length + ' bikes') : 'Live · Preview';
-
-        if (bikes.length && typeof state !== 'undefined' && Array.isArray(state.bikes)) {
-          const mapped = bikes.map(b => ({
-            id: b.id,
-            title: b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter',
-            make: b.make || '',
-            model: b.model || '',
-            year: b.year || 2024,
-            plate: b.plate_number || b.plate || '—',
-            island: b.island || 'Malé',
-            atoll: b.atoll || 'Kaafu',
-            description: b.description || '',
-            hourly: Number(b.hourly_price || 75),
-            halfDay: Number(b.half_day_price || 200),
-            daily: Number(b.daily_price || 350),
-            status: b.status || 'approved',
-            available: (b.status || 'approved') !== 'suspended',
-            owner: b.owner_name || 'Verified Owner',
-            rating: 4.9,
-            trips: 0,
-            img: b.image_url || (state.bikes[0] ? state.bikes[0].img : '')
-          }));
-          // Merge live Supabase rows on top of existing UI state
-          const ids = new Set(mapped.map(x => x.id));
-          state.bikes = [...mapped, ...state.bikes.filter(x => !ids.has(x.id))];
-          if (typeof render === 'function') render();
-        }
-      } catch (err) {
-        if (dot) dot.style.background = '#EF4444';
-        if (lbl) lbl.textContent = 'Supabase Offline';
-        console.warn('Supabase sync note:', err);
+        const [pRes, bRes] = await Promise.all([
+          client.from('profiles').select('*').order('created_at', { ascending: false }),
+          client.from('motorcycles').select('*').order('created_at', { ascending: false })
+        ]);
+        if (!pRes.error && pRes.data) window.ridersLiveProfiles = pRes.data;
+        if (!bRes.error && bRes.data) window.ridersLiveBikes = bRes.data;
+        if (typeof render === 'function') render();
+      } catch (e) {
+        console.warn('Admin live sync note:', e);
       }
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      createPill();
-      updateAuthUI();
-      syncFromSupabase();
-      window.ridersSb.channel('riders-design-live')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'motorcycles' }, syncFromSupabase)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncFromSupabase)
+    window.addEventListener('DOMContentLoaded', async () => {
+      const gate = document.getElementById('admin-auth-gate');
+      const form = document.getElementById('adm-login-form');
+
+      const { data: { session } } = await client.auth.getSession();
+      if (session?.user) {
+        gate.classList.add('hidden');
+        ensureSignOutBtn(session.user);
+        syncAdminLive();
+      }
+
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('adm-email').value.trim();
+        const password = document.getElementById('adm-pass').value;
+        const btn = document.getElementById('adm-submit');
+        btn.disabled = true;
+        btn.textContent = 'Signing in…';
+        try {
+          const { data, error } = await client.auth.signInWithPassword({ email, password });
+          if (error) return setAlert(error.message, 'err');
+          gate.classList.add('hidden');
+          ensureSignOutBtn(data.user);
+          syncAdminLive();
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Sign In';
+        }
+      };
+
+      client.channel('riders-admin-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, syncAdminLive)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'motorcycles' }, syncAdminLive)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncAdminLive)
         .subscribe();
     });
   })();

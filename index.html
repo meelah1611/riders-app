@@ -1991,129 +1991,232 @@
 
     render();
   </script>
-<script>window.__RIDERS_IS_ADMIN = false;</script>
-<script>
-  window.RIDERS_SB_URL = 'https://csbqwgacqpshjpgwybcb.supabase.co';
-  window.RIDERS_SB_KEY = 'sb_publishable_df4TRXZntnybpigFfjMI1g_8K2noY97';
-  window.ridersSb = window.supabase.createClient(window.RIDERS_SB_URL, window.RIDERS_SB_KEY);
 
-  (function() {
-    const isAdmin = window.__RIDERS_IS_ADMIN === true;
-
-    function createPill() {
-      if (document.getElementById('sb-live-pill')) return;
-      const bar = document.createElement('div');
-      bar.id = 'sb-live-pill';
-      bar.style.cssText = 'position:fixed;left:12px;bottom:84px;z-index:9990;display:flex;align-items:center;gap:8px;background:rgba(9,9,11,0.92);border:1px solid #27272A;color:#FAFAFA;padding:6px 11px;border-radius:999px;font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:600;backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,0.45);';
-      bar.innerHTML = `
-        <span id="sb-pill-dot" style="width:7px;height:7px;border-radius:50%;background:#F59E0B;display:inline-block;"></span>
-        <span id="sb-pill-label">Supabase</span>
-        <button id="sb-pill-auth" style="background:#FACC15;color:#09090B;border:0;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:800;cursor:pointer;">Sign In</button>
-      `;
-      document.body.appendChild(bar);
-      if (isAdmin) bar.style.bottom = '16px';
-      document.getElementById('sb-pill-auth').onclick = openSbAuthModal;
-    }
-
-    function createAuthModal() {
-      if (document.getElementById('sb-auth-modal')) return;
-      const wrap = document.createElement('div');
-      wrap.id = 'sb-auth-modal';
-      wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
-      wrap.innerHTML = `
-        <div style="background:#121216;border:1px solid #27272A;border-radius:20px;width:100%;max-width:380px;padding:20px;color:#FAFAFA;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <div style="font-size:16px;font-weight:800;">${isAdmin ? 'RIDERS Admin Sign In' : 'RIDERS Account'}</div>
-            <button id="sb-auth-close" style="background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;width:30px;height:30px;border-radius:50%;cursor:pointer;">✕</button>
-          </div>
-          <div id="sb-auth-msg" style="font-size:12px;color:#A1A1AA;margin-bottom:10px;"></div>
-          <div id="sb-auth-form">
-            <input id="sb-name" placeholder="Full name (for sign up)" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:8px;display:${isAdmin ? 'none' : 'block'};" />
-            <input id="sb-email" type="email" placeholder="Email" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:8px;" />
-            <input id="sb-pass" type="password" placeholder="Password" style="width:100%;background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px;" />
-            <div style="display:flex;gap:8px;">
-              <button id="sb-btn-in" style="flex:1;background:#FACC15;color:#09090B;border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;cursor:pointer;">Sign In</button>
-              ${isAdmin ? '' : '<button id="sb-btn-up" style="flex:1;background:transparent;color:#FAFAFA;border:1px solid #27272A;border-radius:10px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;">Sign Up</button>'}
-            </div>
-          </div>
-          <div id="sb-auth-signed" style="display:none;">
-            <div id="sb-user-info" style="font-size:13px;color:#D4D4D8;margin-bottom:12px;line-height:1.6;"></div>
-            <button id="sb-btn-out" style="width:100%;background:rgba(239,68,68,0.16);color:#FCA5A5;border:1px solid rgba(239,68,68,0.45);border-radius:10px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;">Sign Out</button>
+  <!-- ============ NATIVE RIDERS ACCOUNT (SIGN IN / CREATE ACCOUNT) ============ -->
+  <div id="riders-auth-screen" class="hidden fixed inset-0 z-[90] bg-[#09090B] flex flex-col justify-between overflow-y-auto px-5 py-8">
+    <div class="w-full max-w-md mx-auto my-auto">
+      <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-[#FACC15] text-[#09090B] font-extrabold text-xl grid place-items-center shadow-lg shadow-amber-500/20">R</div>
+          <div>
+            <div class="text-white font-extrabold text-lg tracking-wide leading-tight">RIDERS</div>
+            <div class="text-zinc-400 text-xs">Rent. Ride. Earn.</div>
           </div>
         </div>
-      `;
-      document.body.appendChild(wrap);
-      document.getElementById('sb-auth-close').onclick = () => wrap.style.display = 'none';
-      document.getElementById('sb-btn-in').onclick = doSignIn;
-      const upBtn = document.getElementById('sb-btn-up');
-      if (upBtn) upBtn.onclick = doSignUp;
-      document.getElementById('sb-btn-out').onclick = doSignOut;
-    }
+        <button id="ra-close-btn" type="button" class="hidden px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-semibold hover:text-white">Close</button>
+      </div>
 
-    function openSbAuthModal() {
-      createAuthModal();
-      document.getElementById('sb-auth-modal').style.display = 'flex';
-      updateAuthUI();
-    }
+      <div class="bg-[#121216] border border-zinc-800 rounded-3xl p-6 shadow-2xl">
+        <div class="grid grid-cols-2 bg-zinc-900/90 border border-zinc-800 rounded-2xl p-1 mb-5">
+          <button id="ra-tab-in" type="button" class="py-2.5 rounded-xl text-xs font-extrabold transition bg-[#FACC15] text-[#09090B]">Sign In</button>
+          <button id="ra-tab-up" type="button" class="py-2.5 rounded-xl text-xs font-extrabold transition text-zinc-400 hover:text-white">Create Account</button>
+        </div>
 
-    function setMsg(txt, err) {
-      const el = document.getElementById('sb-auth-msg');
+        <h2 id="ra-heading" class="text-xl font-extrabold text-white tracking-tight mb-1">Welcome back</h2>
+        <p id="ra-sub" class="text-xs text-zinc-400 mb-5">Sign in to book bikes, manage your garage, and sync live updates.</p>
+
+        <div id="ra-alert" class="hidden mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border"></div>
+
+        <form id="ra-form" class="space-y-3.5">
+          <div id="ra-signup-fields" class="hidden space-y-3.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Full Name</label>
+              <input id="ra-name" type="text" placeholder="e.g. Ahmed Ali" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#FACC15]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Phone Number</label>
+              <input id="ra-phone" type="tel" placeholder="+960 7XXXXXX" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#FACC15]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">I want to use RIDERS as</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="ra-role-renter" class="py-2.5 rounded-xl border border-[#FACC15] bg-[#FACC15]/10 text-[#FACC15] text-xs font-bold">Rider</button>
+                <button type="button" id="ra-role-owner" class="py-2.5 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 text-xs font-bold">Bike Owner</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Email Address</label>
+            <input id="ra-email" type="email" required placeholder="you@example.com" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#FACC15]" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Password</label>
+            <input id="ra-password" type="password" required minlength="6" placeholder="At least 6 characters" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#FACC15]" />
+          </div>
+
+          <button id="ra-submit" type="submit" class="w-full mt-2 py-3.5 rounded-2xl bg-[#FACC15] text-[#09090B] font-extrabold text-sm tracking-wide hover:brightness-105 active:scale-[0.99] transition shadow-lg shadow-amber-500/20">
+            Sign In
+          </button>
+        </form>
+
+        <div class="mt-4 text-center">
+          <button id="ra-guest-btn" type="button" class="text-xs font-semibold text-zinc-400 hover:text-[#FACC15] transition">
+            Browse bikes first →
+          </button>
+        </div>
+      </div>
+
+      <p class="text-center text-[11px] text-zinc-600 mt-5">
+        Account updates and bookings sync in real time across devices.
+      </p>
+    </div>
+  </div>
+
+
+<script>
+  (function() {
+    const SB_URL = 'https://csbqwgacqpshjpgwybcb.supabase.co';
+    const SB_KEY = 'sb_publishable_df4TRXZntnybpigFfjMI1g_8K2noY97';
+    const client = window.supabase.createClient(SB_URL, SB_KEY);
+    window.ridersAuth = client;
+
+    let authTab = 'in';
+    let selectedRole = 'renter';
+    let currentUser = null;
+    let currentProfile = null;
+    let guestBypassed = false;
+
+    const screen = () => document.getElementById('riders-auth-screen');
+    const alertEl = () => document.getElementById('ra-alert');
+
+    function showAlert(msg, kind) {
+      const el = alertEl();
       if (!el) return;
-      el.textContent = txt;
-      el.style.color = err ? '#FCA5A5' : '#86EFAC';
+      el.textContent = msg;
+      el.className = 'mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border ' + (
+        kind === 'ok'
+          ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+          : 'bg-red-500/10 border-red-500/40 text-red-300'
+      );
+      el.classList.remove('hidden');
     }
 
-    async function doSignIn() {
-      const email = document.getElementById('sb-email').value.trim();
-      const password = document.getElementById('sb-pass').value;
-      const { error } = await window.ridersSb.auth.signInWithPassword({ email, password });
-      if (error) return setMsg(error.message, true);
-      setMsg('Signed in!', false);
-      await updateAuthUI();
-      await syncFromSupabase();
+    function clearAlert() {
+      const el = alertEl();
+      if (el) el.classList.add('hidden');
     }
 
-    async function doSignUp() {
-      const email = document.getElementById('sb-email').value.trim();
-      const password = document.getElementById('sb-pass').value;
-      const display_name = document.getElementById('sb-name').value.trim();
-      const { error } = await window.ridersSb.auth.signUp({ email, password, options: { data: { display_name } } });
-      if (error) return setMsg(error.message, true);
-      setMsg('Account created! Check email if confirmation is enabled.', false);
-      await updateAuthUI();
-    }
+    function setTab(tab) {
+      authTab = tab;
+      clearAlert();
+      const inBtn = document.getElementById('ra-tab-in');
+      const upBtn = document.getElementById('ra-tab-up');
+      const fields = document.getElementById('ra-signup-fields');
+      const heading = document.getElementById('ra-heading');
+      const sub = document.getElementById('ra-sub');
+      const submit = document.getElementById('ra-submit');
 
-    async function doSignOut() {
-      await window.ridersSb.auth.signOut();
-      await updateAuthUI();
-    }
-
-    async function updateAuthUI() {
-      const { data: { session } } = await window.ridersSb.auth.getSession();
-      const user = session?.user;
-      const authBtn = document.getElementById('sb-pill-auth');
-      if (authBtn) authBtn.textContent = user ? (user.email.split('@')[0].slice(0, 12)) : 'Sign In';
-      const form = document.getElementById('sb-auth-form');
-      const signed = document.getElementById('sb-auth-signed');
-      if (form && signed) {
-        form.style.display = user ? 'none' : 'block';
-        signed.style.display = user ? 'block' : 'none';
-        if (user) {
-          document.getElementById('sb-user-info').innerHTML = 'Signed in as <strong>' + user.email + '</strong>';
-        }
+      if (tab === 'up') {
+        upBtn.className = 'py-2.5 rounded-xl text-xs font-extrabold transition bg-[#FACC15] text-[#09090B]';
+        inBtn.className = 'py-2.5 rounded-xl text-xs font-extrabold transition text-zinc-400 hover:text-white';
+        fields.classList.remove('hidden');
+        heading.textContent = 'Create your account';
+        sub.textContent = 'Join RIDERS to rent bikes or list your fleet in Malé & Hulhumalé.';
+        submit.textContent = 'Create Account';
+      } else {
+        inBtn.className = 'py-2.5 rounded-xl text-xs font-extrabold transition bg-[#FACC15] text-[#09090B]';
+        upBtn.className = 'py-2.5 rounded-xl text-xs font-extrabold transition text-zinc-400 hover:text-white';
+        fields.classList.add('hidden');
+        heading.textContent = 'Welcome back';
+        sub.textContent = 'Sign in to book bikes, manage your garage, and sync live updates.';
+        submit.textContent = 'Sign In';
       }
     }
 
-    async function syncFromSupabase() {
-      const dot = document.getElementById('sb-pill-dot');
-      const lbl = document.getElementById('sb-pill-label');
-      try {
-        const { data: bikes, error: bErr } = await window.ridersSb.from('motorcycles').select('*');
-        if (bErr) throw bErr;
-        if (dot) dot.style.background = '#22C55E';
-        if (lbl) lbl.textContent = bikes.length ? ('Live · ' + bikes.length + ' bikes') : 'Live · Preview';
+    function setRole(role) {
+      selectedRole = role;
+      const rBtn = document.getElementById('ra-role-renter');
+      const oBtn = document.getElementById('ra-role-owner');
+      if (role === 'owner') {
+        oBtn.className = 'py-2.5 rounded-xl border border-[#FACC15] bg-[#FACC15]/10 text-[#FACC15] text-xs font-bold';
+        rBtn.className = 'py-2.5 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 text-xs font-bold';
+      } else {
+        rBtn.className = 'py-2.5 rounded-xl border border-[#FACC15] bg-[#FACC15]/10 text-[#FACC15] text-xs font-bold';
+        oBtn.className = 'py-2.5 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 text-xs font-bold';
+      }
+    }
 
-        if (bikes.length && typeof state !== 'undefined' && Array.isArray(state.bikes)) {
+    window.openRidersAuth = function(defaultTab) {
+      if (defaultTab) setTab(defaultTab);
+      const s = screen();
+      if (s) s.classList.remove('hidden');
+      const closeBtn = document.getElementById('ra-close-btn');
+      if (closeBtn) closeBtn.classList.remove('hidden');
+    };
+
+    window.closeRidersAuth = function() {
+      const s = screen();
+      if (s) s.classList.add('hidden');
+    };
+
+    async function loadProfile(user) {
+      currentUser = user;
+      if (!user) {
+        currentProfile = null;
+        window.ridersCurrentUser = null;
+        updateAccountBadges();
+        return;
+      }
+      try {
+        const { data } = await client.from('profiles').select('*').eq('id', user.id).maybeSingle();
+        currentProfile = data || { id: user.id, display_name: user.user_metadata?.display_name || user.email.split('@')[0], active_mode: 'renter' };
+        window.ridersCurrentUser = { id: user.id, email: user.email, ...currentProfile };
+
+        if (typeof state !== 'undefined') {
+          if (currentProfile.active_mode === 'owner' || currentProfile.active_mode === 'renter') {
+            state.mode = currentProfile.active_mode;
+          }
+          if (state.user) {
+            state.user.name = currentProfile.display_name || user.email.split('@')[0];
+            state.user.email = user.email;
+            state.user.phone = currentProfile.phone || '';
+          }
+          if (typeof saveState === 'function') saveState();
+          if (typeof render === 'function') render();
+        }
+      } catch (err) {
+        console.warn('Profile load note:', err);
+      }
+      updateAccountBadges();
+    }
+
+    function updateAccountBadges() {
+      // Subtle top-right sign-in / sign-out trigger inside the app (no "Supabase" branding)
+      let btn = document.getElementById('riders-acct-chip');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.id = 'riders-acct-chip';
+        btn.type = 'button';
+        btn.style.cssText = 'position:fixed;top:12px;right:12px;z-index:60;background:rgba(18,18,22,0.92);border:1px solid #27272A;color:#FAFAFA;padding:6px 12px;border-radius:999px;font-size:11px;font-weight:700;backdrop-filter:blur(10px);cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 4px 16px rgba(0,0,0,0.35);';
+        btn.onclick = () => {
+          if (currentUser) {
+            if (confirm('Signed in as ' + (currentProfile?.display_name || currentUser.email) + '.\n\nSign out?')) {
+              client.auth.signOut().then(() => {
+                guestBypassed = false;
+                if (typeof toast === 'function') toast('Signed out', 'info');
+                window.openRidersAuth('in');
+              });
+            }
+          } else {
+            window.openRidersAuth('in');
+          }
+        };
+        document.body.appendChild(btn);
+      }
+      if (currentUser) {
+        const first = (currentProfile?.display_name || currentUser.email.split('@')[0]).split(' ')[0];
+        btn.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#22C55E;display:inline-block;"></span>' + first;
+      } else {
+        btn.innerHTML = 'Sign In';
+      }
+    }
+
+    async function syncLiveData() {
+      try {
+        const { data: bikes, error } = await client.from('motorcycles').select('*').order('created_at', { ascending: false });
+        if (!error && Array.isArray(bikes) && bikes.length && typeof state !== 'undefined' && Array.isArray(state.bikes)) {
           const mapped = bikes.map(b => ({
             id: b.id,
             title: b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter',
@@ -2134,25 +2237,191 @@
             trips: 0,
             img: b.image_url || (state.bikes[0] ? state.bikes[0].img : '')
           }));
-          // Merge live Supabase rows on top of existing UI state
           const ids = new Set(mapped.map(x => x.id));
           state.bikes = [...mapped, ...state.bikes.filter(x => !ids.has(x.id))];
           if (typeof render === 'function') render();
         }
-      } catch (err) {
-        if (dot) dot.style.background = '#EF4444';
-        if (lbl) lbl.textContent = 'Supabase Offline';
-        console.warn('Supabase sync note:', err);
+      } catch (e) {
+        console.warn('Live sync note:', e);
       }
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      createPill();
-      updateAuthUI();
-      syncFromSupabase();
-      window.ridersSb.channel('riders-design-live')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'motorcycles' }, syncFromSupabase)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncFromSupabase)
+    async function handleSubmit(e) {
+      e.preventDefault();
+      clearAlert();
+      const btn = document.getElementById('ra-submit');
+      const email = document.getElementById('ra-email').value.trim();
+      const password = document.getElementById('ra-password').value;
+
+      btn.disabled = true;
+      const origText = btn.textContent;
+      btn.textContent = authTab === 'up' ? 'Creating account…' : 'Signing in…';
+
+      try {
+        if (authTab === 'up') {
+          const display_name = document.getElementById('ra-name').value.trim();
+          const phone = document.getElementById('ra-phone').value.trim();
+          if (!display_name) {
+            showAlert('Please enter your full name.', 'err');
+            return;
+          }
+          const { data, error } = await client.auth.signUp({
+            email,
+            password,
+            options: { data: { display_name, phone, active_mode: selectedRole } }
+          });
+          if (error) {
+            showAlert(error.message, 'err');
+            return;
+          }
+          if (data.user) {
+            await client.from('profiles').upsert({
+              id: data.user.id,
+              display_name,
+              phone: phone || null,
+              active_mode: selectedRole
+            });
+          }
+          if (data.session) {
+            await loadProfile(data.user);
+            window.closeRidersAuth();
+            if (typeof state !== 'undefined' && pendingAfterAuth !== 'booking' && pendingAfterAuth !== 'chat') {
+              state.view = pendingAfterAuth === 'owner' ? 'app' : 'mode';
+              if (pendingAfterAuth === 'owner') state.mode = 'owner';
+              if (typeof saveState === 'function') saveState();
+              if (typeof render === 'function') render();
+            }
+            if (typeof toast === 'function') toast('Welcome to RIDERS, ' + display_name + '!', 'success');
+          } else {
+            showAlert('Account created! Please check your email to confirm, then sign in.', 'ok');
+            setTab('in');
+          }
+        } else {
+          const { data, error } = await client.auth.signInWithPassword({ email, password });
+          if (error) {
+            showAlert(error.message, 'err');
+            return;
+          }
+          await loadProfile(data.user);
+          window.closeRidersAuth();
+          if (typeof state !== 'undefined' && state.view === 'splash') {
+            state.view = 'mode';
+            if (typeof saveState === 'function') saveState();
+            if (typeof render === 'function') render();
+          }
+          if (typeof toast === 'function') toast('Signed in!', 'success');
+          syncLiveData();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      document.getElementById('ra-tab-in').onclick = () => setTab('in');
+      document.getElementById('ra-tab-up').onclick = () => setTab('up');
+      document.getElementById('ra-role-renter').onclick = () => setRole('renter');
+      document.getElementById('ra-role-owner').onclick = () => setRole('owner');
+      document.getElementById('ra-form').onsubmit = handleSubmit;
+      document.getElementById('ra-guest-btn').onclick = () => {
+        guestBypassed = true;
+        window.closeRidersAuth();
+      };
+      document.getElementById('ra-close-btn').onclick = () => window.closeRidersAuth();
+
+      let pendingAfterAuth = null;
+
+      // Exact requested flow:
+      // 1) "Get Started →" stays untouched -> opens Rider/Owner menu (view-mode)
+      // 2) Selecting "Rider" -> enters app in Guest mode immediately (full browsing)
+      // 3) Tapping "Confirm Booking" while guest -> prompts Rider Create Account / Sign In
+      // 4) Selecting "Owner" while guest -> goes directly to Owner Registration (Create Account)
+      document.addEventListener('click', (ev) => {
+        const ownerCard = ev.target.closest('[data-select-mode="owner"]');
+        if (ownerCard && !currentUser) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pendingAfterAuth = 'owner';
+          setRole('owner');
+          window.openRidersAuth('up');
+          showAlert('Register or sign in as a Bike Owner to list & manage your fleet.', 'ok');
+          return;
+        }
+
+        // Chat is only available for registered users
+        const chatTrigger = ev.target.closest('#dt-chat-btn, [data-open-chat]');
+        if (chatTrigger && !currentUser) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pendingAfterAuth = 'chat';
+          setRole('renter');
+          window.openRidersAuth('up');
+          showAlert('Create a RIDERS account (or sign in) to use chat.', 'ok');
+          return;
+        }
+
+        const btn = ev.target.closest('button');
+        if (!btn) return;
+        const txt = (btn.textContent || '').trim();
+        if ((txt === 'Confirm Booking' || txt.includes('Confirm Booking')) && !currentUser) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pendingAfterAuth = 'booking';
+          setRole('renter');
+          window.openRidersAuth('up');
+          showAlert('Create a Rider account (or sign in) to complete your booking.', 'ok');
+        }
+      }, true);
+
+      // Gate inline chat form submits for guests too
+      document.addEventListener('submit', (ev) => {
+        const inlineChat = ev.target.closest('[data-inline-chat]');
+        if (inlineChat && !currentUser) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pendingAfterAuth = 'chat';
+          setRole('renter');
+          window.openRidersAuth('up');
+          showAlert('Create a RIDERS account (or sign in) to send messages.', 'ok');
+        }
+      }, true);
+
+      // Redirect into the intended mode after auth completes
+      const origLoadProfile = loadProfile;
+      loadProfile = async function(user) {
+        await origLoadProfile(user);
+        if (user && pendingAfterAuth === 'owner') {
+          pendingAfterAuth = null;
+          if (typeof state !== 'undefined') {
+            state.mode = 'owner';
+            state.view = 'app';
+            if (typeof saveState === 'function') saveState();
+            if (typeof render === 'function') render();
+          }
+        } else if (user && pendingAfterAuth === 'booking') {
+          pendingAfterAuth = null;
+          if (typeof toast === 'function') toast('Signed in! Tap Confirm Booking again to finish.', 'success');
+        } else if (user && pendingAfterAuth === 'chat') {
+          pendingAfterAuth = null;
+          if (typeof toast === 'function') toast('Signed in! Chat is now unlocked.', 'success');
+        }
+      };
+
+      const { data: { session } } = await client.auth.getSession();
+      await loadProfile(session?.user || null);
+      await syncLiveData();
+
+      client.auth.onAuthStateChange(async (_evt, session) => {
+        await loadProfile(session?.user || null);
+      });
+
+      client.channel('riders-realtime-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'motorcycles' }, syncLiveData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncLiveData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+          if (currentUser) loadProfile(currentUser);
+        })
         .subscribe();
     });
   })();
