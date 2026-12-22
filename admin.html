@@ -265,7 +265,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'riders_admin_standalone_v2';
+    const STORAGE_KEY = 'riders_admin_live_v1';
     let currentTab = 'owners';
     let selectedOwnerId = null;
     let cancelBikeId = null;
@@ -273,27 +273,9 @@
 
     function defaultData() {
       return {
-        owners: [
-          { id: 'ow-maasey', name: 'MaaSeY RenTals', type: 'Verified Fleet', phone: '+960 9550308', island: 'Hulhumalé Phase 1', bank: 'BML · 7730000123456', rating: 4.9, verified: true, joined: 'Nov 2026' },
-          { id: 'ow-ahmed', name: 'Ahmed R.', type: 'Solo Owner', phone: '+960 7781122', island: 'Hulhumalé Phase 1', bank: 'MIB · 9010000451200', rating: 4.8, verified: true, joined: 'Dec 2026' },
-          { id: 'ow-hussain', name: 'Hussain S.', type: 'Solo Owner', phone: '+960 9912244', island: 'Malé City', bank: 'BML · 7730000889911', rating: 4.7, verified: false, joined: 'Dec 2026' },
-          { id: 'ow-mali', name: 'Mohamed Ali', type: 'Solo Owner', phone: '+960 7654321', island: 'Malé City', bank: 'BML · 7730000556677', rating: 5.0, verified: false, joined: 'Dec 2026' },
-          { id: 'ow-ali', name: 'Ali Hassan', type: 'Solo Owner', phone: '+960 9883322', island: 'Hulhumalé Phase 2', bank: 'MIB · 9010000998822', rating: 4.6, verified: true, joined: 'Oct 2026' }
-        ],
-        bikes: [
-          { id: 'm1', ownerId: 'ow-ahmed', title: 'Honda Air Blade 125', make: 'Honda', cc: '125cc', plate: 'AA0V-P3206', island: 'Hulhumalé Phase 1', owner: 'Ahmed R.', daily: 250, status: 'approved', note: '' },
-          { id: 'm2', ownerId: 'ow-maasey', title: 'Yamaha NMAX 125', make: 'Yamaha', cc: '125cc', plate: 'AA0V-N8821', island: 'Hulhumalé Phase 1', owner: 'MaaSeY RenTals', daily: 280, status: 'approved', note: '' },
-          { id: 'm6', ownerId: 'ow-maasey', title: 'Honda PCX 160 Matte', make: 'Honda', cc: '160cc', plate: 'AA0V-P2338', island: 'Hulhumalé Phase 1', owner: 'MaaSeY RenTals', daily: 380, status: 'approved', note: '' },
-          { id: 'm3', ownerId: 'ow-hussain', title: 'Honda Vario 125', make: 'Honda', cc: '125cc', plate: 'AA0V-V1180', island: 'Malé City', owner: 'Hussain S.', daily: 250, status: 'pending', note: 'New registration submitted' },
-          { id: 'm4', ownerId: 'ow-mali', title: 'Yamaha NMAX 155', make: 'Yamaha', cc: '155cc', plate: 'AA0V-N4102', island: 'Malé City', owner: 'Mohamed Ali', daily: 280, status: 'pending', note: 'Awaiting document check' },
-          { id: 'm5', ownerId: 'ow-ali', title: 'Honda PCX 160', make: 'Honda', cc: '160cc', plate: 'AA0V-P9011', island: 'Hulhumalé Phase 2', owner: 'Ali Hassan', daily: 350, status: 'suspended', note: 'Insurance renewal overdue' }
-        ],
-        bookings: [
-          { id: 'b1', code: '#NRVMYTIC', bikeId: 'm1', renter: 'Wajeeh Mohamed', dates: 'Dec 20 – Dec 21, 2026', amount: 250, pay: 'online', payStatus: 'paid', slipFlag: 'fresh', status: 'active' },
-          { id: 'b2', code: '#VOKWP2GQ', bikeId: 'm2', renter: 'Rahumathullah I.', dates: 'Dec 21 – Dec 22, 2026', amount: 280, pay: 'online', payStatus: 'pending', slipFlag: 'old', status: 'awaiting_payment' },
-          { id: 'b3', code: '#I1LFUPNL', bikeId: 'm1', renter: 'Mohamed Nauhaan', dates: 'Dec 15 – Dec 18, 2026', amount: 750, pay: 'online', payStatus: 'paid', slipFlag: 'fresh', status: 'completed' },
-          { id: 'b4', code: '#PCMTT4NH', bikeId: 'm2', renter: 'Mohamed Alson Ali', dates: 'Dec 19, 2026 (12h)', amount: 180, pay: 'cash', payStatus: 'unpaid', slipFlag: null, status: 'cancelled' }
-        ]
+        owners: [],
+        bikes: [],
+        bookings: []
       };
     }
 
@@ -755,8 +737,34 @@
           client.from('profiles').select('*').order('created_at', { ascending: false }),
           client.from('motorcycles').select('*').order('created_at', { ascending: false })
         ]);
-        if (!pRes.error && pRes.data) window.ridersLiveProfiles = pRes.data;
-        if (!bRes.error && bRes.data) window.ridersLiveBikes = bRes.data;
+        if (!pRes.error && Array.isArray(pRes.data) && typeof data !== 'undefined') {
+          data.owners = pRes.data.map(p => ({
+            id: p.id,
+            name: p.display_name || 'Registered User',
+            type: p.role === 'admin' ? 'Admin' : (p.active_mode === 'owner' ? 'Bike Owner' : 'Rider'),
+            phone: p.phone || '—',
+            island: 'Malé / Hulhumalé',
+            bank: '—',
+            rating: 5.0,
+            verified: p.verification_status === 'verified' || p.role === 'admin',
+            joined: p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'
+          }));
+        }
+        if (!bRes.error && Array.isArray(bRes.data) && typeof data !== 'undefined') {
+          data.bikes = bRes.data.map(b => ({
+            id: b.id,
+            ownerId: b.owner_id,
+            owner: 'Owner',
+            title: b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter',
+            plate: b.plate_number || '—',
+            island: b.island || 'Malé',
+            hourly: Number(b.hourly_price || 0),
+            daily: Number(b.daily_price || 0),
+            status: b.status || 'pending',
+            available: (b.status || 'pending') === 'approved'
+          }));
+        }
+        if (typeof saveData === 'function') saveData();
         if (typeof render === 'function') render();
       } catch (e) {
         console.warn('Admin live sync note:', e);
@@ -784,6 +792,11 @@
         try {
           const { data, error } = await client.auth.signInWithPassword({ email, password });
           if (error) return setAlert(error.message, 'err');
+          const { data: prof } = await client.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
+          if (!prof || prof.role !== 'admin') {
+            await client.auth.signOut();
+            return setAlert('Access denied: Admin account required.', 'err');
+          }
           gate.classList.add('hidden');
           ensureSignOutBtn(data.user);
           syncAdminLive();
@@ -798,6 +811,259 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'motorcycles' }, syncAdminLive)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncAdminLive)
         .subscribe();
+    });
+  })();
+</script>
+
+
+<script>
+  // Admin helper: view full immutable timestamped chat log for any booking
+  window.openAdminChatLog = async function(bookingId) {
+    if (!window.ridersAdminAuth) return;
+    let modal = document.getElementById('adm-chat-log-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'adm-chat-log-modal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:98;background:rgba(0,0,0,0.8);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      modal.innerHTML = `
+        <div style="background:#121216;border:1px solid #27272A;border-radius:20px;width:100%;max-width:460px;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;color:#FAFAFA;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #27272A;">
+            <div>
+              <div style="font-weight:800;font-size:14px;">Booking Chat Log</div>
+              <div id="adm-cl-sub" style="font-size:11px;color:#A1A1AA;"></div>
+            </div>
+            <button type="button" onclick="document.getElementById('adm-chat-log-modal').remove()" style="background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;width:30px;height:30px;border-radius:50%;cursor:pointer;">✕</button>
+          </div>
+          <div id="adm-cl-body" style="padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+    document.getElementById('adm-cl-sub').textContent = 'Booking #' + String(bookingId).slice(0, 8);
+    const body = document.getElementById('adm-cl-body');
+    body.innerHTML = '<div style="color:#A1A1AA;font-size:12px;">Loading chat history…</div>';
+    const { data: rows, error } = await window.ridersAdminAuth
+      .from('booking_messages')
+      .select('id, sender_id, body, created_at')
+      .eq('booking_id', bookingId)
+      .order('created_at', { ascending: true });
+    if (error) {
+      body.innerHTML = '<div style="color:#FCA5A5;font-size:12px;">Error: ' + error.message + '</div>';
+      return;
+    }
+    if (!rows?.length) {
+      body.innerHTML = '<div style="color:#A1A1AA;font-size:12px;">No messages logged for this booking yet.</div>';
+      return;
+    }
+    body.innerHTML = rows.map(r => {
+      const ts = new Date(r.created_at).toLocaleString();
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+      return '<div style="background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:9px 12px;">'
+        + '<div style="font-size:10px;color:#FACC15;font-weight:700;margin-bottom:2px;">' + esc(String(r.sender_id).slice(0, 8)) + ' · ' + esc(ts) + '</div>'
+        + '<div style="color:#FAFAFA;line-height:1.45;">' + esc(r.body) + '</div></div>';
+    }).join('');
+  };
+</script>
+
+
+<script>
+  (function() {
+    const PREF_KEY = 'riders_notif_prefs_v1';
+    const FEED_KEY = 'riders_notif_feed_v1';
+    const isAdmin = /admin\.html/i.test(location.pathname) || !!document.getElementById('admin-auth-gate');
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(PREF_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { bookings: true, chat: true, approvals: true, sound: true, browser: false };
+    }
+    function savePrefs(p) {
+      try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch (e) {}
+    }
+    function loadFeed() {
+      try {
+        const raw = localStorage.getItem(FEED_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return [];
+    }
+    function saveFeed(f) {
+      try { localStorage.setItem(FEED_KEY, JSON.stringify(f.slice(0, 30))); } catch (e) {}
+    }
+
+    let prefs = loadPrefs();
+    let feed = loadFeed();
+    let unread = 0;
+
+    function playChime() {
+      if (!prefs.sound) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1174.66, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.26);
+      } catch (e) {}
+    }
+
+    function pushAlert(category, title, body) {
+      if (category && prefs[category] === false) return;
+      const item = { title, body, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+      feed.unshift(item);
+      saveFeed(feed);
+      unread++;
+      updateBell();
+      renderFeed();
+      playChime();
+      if (typeof toast === 'function') toast(title + (body ? ' — ' + body : ''), 'gold');
+      if (prefs.browser && 'Notification' in window && Notification.permission === 'granted') {
+        try { new Notification(title, { body }); } catch (e) {}
+      }
+    }
+    window.ridersPushAlert = pushAlert;
+
+    function updateBell() {
+      const badge = document.getElementById('rn-badge');
+      if (!badge) return;
+      if (unread > 0) {
+        badge.textContent = unread > 9 ? '9+' : String(unread);
+        badge.style.display = 'inline-grid';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+
+    function renderFeed() {
+      const el = document.getElementById('rn-feed');
+      if (!el) return;
+      if (!feed.length) {
+        el.innerHTML = '<div style="color:#71717A;font-size:12px;text-align:center;padding:12px 0;">No live alerts yet.</div>';
+        return;
+      }
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+      el.innerHTML = feed.slice(0, 12).map(it =>
+        '<div style="background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:9px 11px;">'
+        + '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:#FAFAFA;"><span>' + esc(it.title) + '</span><span style="color:#FACC15;font-size:10px;">' + esc(it.time) + '</span></div>'
+        + (it.body ? '<div style="font-size:11px;color:#A1A1AA;margin-top:2px;">' + esc(it.body) + '</div>' : '')
+        + '</div>'
+      ).join('');
+    }
+
+    function ensureBellAndModal() {
+      if (!document.getElementById('rn-bell-btn')) {
+        const btn = document.createElement('button');
+        btn.id = 'rn-bell-btn';
+        btn.type = 'button';
+        btn.setAttribute('aria-label', 'Notification Settings');
+        btn.style.cssText = 'position:fixed;top:12px;right:' + (isAdmin ? '96px' : '86px') + ';z-index:61;background:rgba(18,18,22,0.92);border:1px solid #27272A;color:#FAFAFA;width:32px;height:32px;border-radius:999px;font-size:14px;display:inline-grid;place-items:center;backdrop-filter:blur(10px);cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.35);';
+        btn.innerHTML = '<span>🔔</span><span id="rn-badge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#FACC15;color:#09090B;font-size:9px;font-weight:800;place-items:center;">0</span>';
+        btn.onclick = () => {
+          unread = 0; updateBell();
+          const m = document.getElementById('rn-modal');
+          if (m) m.style.display = 'flex';
+          syncToggleUI(); renderFeed();
+        };
+        document.body.appendChild(btn);
+      }
+
+      if (!document.getElementById('rn-modal')) {
+        const m = document.createElement('div');
+        m.id = 'rn-modal';
+        m.style.cssText = 'position:fixed;inset:0;z-index:97;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+        m.innerHTML = `
+          <div style="background:#121216;border:1px solid #27272A;border-radius:22px;width:100%;max-width:400px;max-height:86vh;overflow-y:auto;padding:18px;color:#FAFAFA;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <div>
+                <div style="font-size:16px;font-weight:800;">Notification Settings</div>
+                <div style="font-size:11px;color:#A1A1AA;">Real-time alerts &amp; device push</div>
+              </div>
+              <button type="button" id="rn-close" style="background:#1A1A20;border:1px solid #27272A;color:#FAFAFA;width:30px;height:30px;border-radius:50%;cursor:pointer;">✕</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+              ${[
+                ['bookings', 'Booking Requests & Updates'],
+                ['chat', 'Booking Chat Messages'],
+                ['approvals', 'Verification & Approvals'],
+                ['sound', 'Alert Sound Chime'],
+                ['browser', 'Device Push Notifications']
+              ].map(([k, lbl]) => `
+                <label style="display:flex;justify-content:space-between;align-items:center;background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:10px 12px;font-size:13px;cursor:pointer;">
+                  <span>${lbl}</span>
+                  <input type="checkbox" data-rn-pref="${k}" style="accent-color:#FACC15;width:17px;height:17px;" />
+                </label>
+              `).join('')}
+            </div>
+            <button type="button" id="rn-test" style="width:100%;background:#FACC15;color:#09090B;border:0;border-radius:12px;padding:10px;font-weight:800;font-size:12px;cursor:pointer;margin-bottom:14px;">Send Test Notification</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <div style="font-size:12px;font-weight:700;color:#D4D4D8;">Recent Live Alerts</div>
+              <button type="button" id="rn-clear" style="background:transparent;border:0;color:#A1A1AA;font-size:11px;cursor:pointer;">Clear</button>
+            </div>
+            <div id="rn-feed" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+        `;
+        document.body.appendChild(m);
+        document.getElementById('rn-close').onclick = () => m.style.display = 'none';
+        document.getElementById('rn-clear').onclick = () => { feed = []; saveFeed(feed); renderFeed(); };
+        document.getElementById('rn-test').onclick = () => pushAlert('bookings', 'RIDERS Test Alert', 'Real-time notifications are working!');
+        m.querySelectorAll('[data-rn-pref]').forEach(cb => {
+          cb.onchange = async () => {
+            const k = cb.dataset.rnPref;
+            if (k === 'browser' && cb.checked && 'Notification' in window) {
+              const res = await Notification.requestPermission();
+              if (res !== 'granted') {
+                cb.checked = false;
+                prefs.browser = false;
+                savePrefs(prefs);
+                return;
+              }
+            }
+            prefs[k] = cb.checked;
+            savePrefs(prefs);
+          };
+        });
+      }
+      syncToggleUI();
+    }
+
+    function syncToggleUI() {
+      document.querySelectorAll('[data-rn-pref]').forEach(cb => {
+        cb.checked = !!prefs[cb.dataset.rnPref];
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      ensureBellAndModal();
+      const sb = window.ridersAuth || window.ridersAdminAuth;
+      if (sb) {
+        sb.channel('riders-realtime-notifs')
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, () => {
+            pushAlert('bookings', 'New Booking Request', 'A new booking was submitted.');
+          })
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings' }, (p) => {
+            const st = p?.new?.status || 'updated';
+            pushAlert('bookings', 'Booking Updated', 'Status is now ' + st + '.');
+          })
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'booking_messages' }, (p) => {
+            const me = window.ridersCurrentUser?.id;
+            if (me && p?.new?.sender_id === me) return;
+            pushAlert('chat', 'New Chat Message', (p?.new?.body || '').slice(0, 70));
+          })
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'motorcycles' }, (p) => {
+            pushAlert('approvals', 'Bike Status Updated', (p?.new?.title || 'Motorcycle') + ' · ' + (p?.new?.status || 'updated'));
+          })
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, (p) => {
+            if (!isAdmin && window.ridersCurrentUser?.id && p?.new?.id !== window.ridersCurrentUser.id) return;
+            pushAlert('approvals', 'Verification Update', 'Account status updated.');
+          })
+          .subscribe();
+      }
     });
   })();
 </script>
