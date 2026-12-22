@@ -731,6 +731,7 @@
       btn.style.display = user ? 'inline-flex' : 'none';
     }
 
+    window.ridersSyncAdminLive = syncAdminLive;
     async function syncAdminLive() {
       try {
         const [pRes, bRes] = await Promise.all([
@@ -746,7 +747,7 @@
             island: 'Malé / Hulhumalé',
             bank: '—',
             rating: 5.0,
-            verified: p.verification_status === 'verified' || p.role === 'admin',
+            verified: p.verification_status === 'approved' || p.role === 'admin',
             joined: p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'
           }));
         }
@@ -775,11 +776,34 @@
       const gate = document.getElementById('admin-auth-gate');
       const form = document.getElementById('adm-login-form');
 
+      async function verifyIsAdmin(userId) {
+        let isAdm = false;
+        let checkErr = '';
+        const rpcRes = await client.rpc('is_admin');
+        if (!rpcRes.error && rpcRes.data === true) {
+          isAdm = true;
+        } else {
+          if (rpcRes.error) checkErr = rpcRes.error.message;
+          const pRes = await client.from('profiles').select('role').eq('id', userId).maybeSingle();
+          if (pRes.data && pRes.data.role === 'admin') isAdm = true;
+          else if (pRes.error) checkErr = pRes.error.message;
+          else if (!pRes.data) checkErr = 'No profile row found for this account.';
+          else checkErr = 'Account role is "' + pRes.data.role + '" (must be "admin").';
+        }
+        return { isAdm, checkErr };
+      }
+
       const { data: { session } } = await client.auth.getSession();
       if (session?.user) {
-        gate.classList.add('hidden');
-        ensureSignOutBtn(session.user);
-        syncAdminLive();
+        const chk = await verifyIsAdmin(session.user.id);
+        if (chk.isAdm) {
+          gate.classList.add('hidden');
+          ensureSignOutBtn(session.user);
+          syncAdminLive();
+        } else {
+          await client.auth.signOut();
+          setAlert('Access denied: ' + (chk.checkErr || 'Admin account required.'), 'err');
+        }
       }
 
       form.onsubmit = async (e) => {
@@ -975,22 +999,12 @@
     }
 
     function ensureBellAndModal() {
-      if (!document.getElementById('rn-bell-btn')) {
-        const btn = document.createElement('button');
-        btn.id = 'rn-bell-btn';
-        btn.type = 'button';
-        btn.setAttribute('aria-label', 'Notification Settings');
-        btn.style.cssText = 'position:fixed;top:12px;right:' + (isAdmin ? '96px' : '86px') + ';z-index:61;background:rgba(18,18,22,0.92);border:1px solid #27272A;color:#FAFAFA;width:32px;height:32px;border-radius:999px;font-size:14px;display:inline-grid;place-items:center;backdrop-filter:blur(10px);cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.35);';
-        btn.innerHTML = '<span>🔔</span><span id="rn-badge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#FACC15;color:#09090B;font-size:9px;font-weight:800;place-items:center;">0</span>';
-        btn.onclick = () => {
-          unread = 0; updateBell();
-          const m = document.getElementById('rn-modal');
-          if (m) m.style.display = 'flex';
-          syncToggleUI(); renderFeed();
-        };
-        document.body.appendChild(btn);
-      }
-
+      window.openNotificationSettings = function() {
+        unread = 0;
+        const m = document.getElementById('rn-modal');
+        if (m) m.style.display = 'flex';
+        syncToggleUI(); renderFeed();
+      };
       if (!document.getElementById('rn-modal')) {
         const m = document.createElement('div');
         m.id = 'rn-modal';
@@ -1076,9 +1090,22 @@
           .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'motorcycles' }, (p) => {
             pushAlert('approvals', 'Bike Status Updated', (p?.new?.title || 'Motorcycle') + ' · ' + (p?.new?.status || 'updated'));
           })
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, (p) => {
+            const row = p?.new || {};
+            const who = row.display_name || 'New User';
+            const kind = row.active_mode === 'owner' ? 'Bike Owner' : 'Rider';
+            pushAlert('approvals', 'New ' + kind + ' Registered', who + ' is awaiting verification.');
+            if (typeof window.ridersSyncAdminLive === 'function') window.ridersSyncAdminLive();
+          })
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'motorcycles' }, (p) => {
+            const row = p?.new || {};
+            pushAlert('approvals', 'New Bike Submitted', (row.title || 'Motorcycle') + ' awaiting approval.');
+            if (typeof window.ridersSyncAdminLive === 'function') window.ridersSyncAdminLive();
+          })
           .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, (p) => {
             if (!isAdmin && window.ridersCurrentUser?.id && p?.new?.id !== window.ridersCurrentUser.id) return;
             pushAlert('approvals', 'Verification Update', 'Account status updated.');
+            if (typeof window.ridersSyncAdminLive === 'function') window.ridersSyncAdminLive();
           })
           .subscribe();
       }

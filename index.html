@@ -1023,6 +1023,9 @@
     }
 
     function render() {
+      if (!['splash', 'mode', 'renter', 'owner', 'admin'].includes(state.view)) {
+        state.view = state.mode === 'owner' ? 'owner' : 'splash';
+      }
       document.getElementById('view-splash').classList.toggle('hidden', state.view !== 'splash');
       const modeEl = document.getElementById('view-mode');
       const enteringMode = state.view === 'mode' && modeEl.classList.contains('hidden');
@@ -2267,7 +2270,7 @@
             await loadProfile(data.user);
             window.closeRidersAuth();
             if (typeof state !== 'undefined' && pendingAfterAuth !== 'booking' && pendingAfterAuth !== 'chat') {
-              state.view = pendingAfterAuth === 'owner' ? 'app' : 'mode';
+              state.view = pendingAfterAuth === 'owner' ? 'owner' : 'mode';
               if (pendingAfterAuth === 'owner') state.mode = 'owner';
               if (typeof saveState === 'function') saveState();
               if (typeof render === 'function') render();
@@ -2376,7 +2379,7 @@
           pendingAfterAuth = null;
           if (typeof state !== 'undefined') {
             state.mode = 'owner';
-            state.view = 'app';
+            state.view = state.mode === 'owner' ? 'owner' : 'renter';
             if (typeof saveState === 'function') saveState();
             if (typeof render === 'function') render();
           }
@@ -2591,22 +2594,12 @@
     }
 
     function ensureBellAndModal() {
-      if (!document.getElementById('rn-bell-btn')) {
-        const btn = document.createElement('button');
-        btn.id = 'rn-bell-btn';
-        btn.type = 'button';
-        btn.setAttribute('aria-label', 'Notification Settings');
-        btn.style.cssText = 'position:fixed;top:12px;right:' + (isAdmin ? '96px' : '86px') + ';z-index:61;background:rgba(18,18,22,0.92);border:1px solid #27272A;color:#FAFAFA;width:32px;height:32px;border-radius:999px;font-size:14px;display:inline-grid;place-items:center;backdrop-filter:blur(10px);cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.35);';
-        btn.innerHTML = '<span>🔔</span><span id="rn-badge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#FACC15;color:#09090B;font-size:9px;font-weight:800;place-items:center;">0</span>';
-        btn.onclick = () => {
-          unread = 0; updateBell();
-          const m = document.getElementById('rn-modal');
-          if (m) m.style.display = 'flex';
-          syncToggleUI(); renderFeed();
-        };
-        document.body.appendChild(btn);
-      }
-
+      window.openNotificationSettings = function() {
+        unread = 0;
+        const m = document.getElementById('rn-modal');
+        if (m) m.style.display = 'flex';
+        syncToggleUI(); renderFeed();
+      };
       if (!document.getElementById('rn-modal')) {
         const m = document.createElement('div');
         m.id = 'rn-modal';
