@@ -1116,86 +1116,149 @@
 
 <script>
   (function() {
+    let activeOrgView = 'pending'; // 'verified' | 'pending' | 'unverified'
+    let rawProfiles = [];
+    let rawBikes = [];
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
     window.adminSetUserStatus = async function(userId, status) {
       if (!window.ridersAdminAuth) return;
       const { error } = await window.ridersAdminAuth
         .from('profiles')
         .update({ verification_status: status })
         .eq('id', userId);
-      if (error) {
-        alert('Update failed: ' + error.message);
-        return;
-      }
-      if (typeof window.ridersSyncAdminLive === 'function') await window.ridersSyncAdminLive();
-      renderAccountVerifications();
+      if (error) { alert('Update failed: ' + error.message); return; }
+      await refreshRaw();
     };
 
-    function renderAccountVerifications() {
-      const hostTab = document.getElementById('tab-verifications') || document.querySelector('[data-panel="verifications"]') || document.querySelector('main');
-      if (!hostTab || typeof data === 'undefined') return;
-      let sec = document.getElementById('admin-account-verifs-box');
-      const allUsers = Array.isArray(data.owners) ? data.owners : [];
-      const pendingUsers = allUsers.filter(u => !u.verified && u.type !== 'Admin');
+    window.adminSetBikeStatus = async function(bikeId, status) {
+      if (!window.ridersAdminAuth) return;
+      const { error } = await window.ridersAdminAuth
+        .from('motorcycles')
+        .update({ status: status })
+        .eq('id', bikeId);
+      if (error) { alert('Update failed: ' + error.message); return; }
+      await refreshRaw();
+    };
 
-      // Show only when Verifications tab is active (Bike Verification Requests heading visible)
-      const isVerifVisible = hostTab.innerText && hostTab.innerText.includes('Bike Verification Requests');
-      if (!isVerifVisible) {
+    window.setAdminOrgView = function(v) {
+      activeOrgView = v;
+      renderOrganizedPanel();
+    };
+
+    async function refreshRaw() {
+      if (!window.ridersAdminAuth) return;
+      const [pRes, bRes] = await Promise.all([
+        window.ridersAdminAuth.from('profiles').select('*').order('created_at', { ascending: false }),
+        window.ridersAdminAuth.from('motorcycles').select('*').order('created_at', { ascending: false })
+      ]);
+      if (!pRes.error && Array.isArray(pRes.data)) rawProfiles = pRes.data;
+      if (!bRes.error && Array.isArray(bRes.data)) rawBikes = bRes.data;
+      if (typeof window.ridersSyncAdminLive === 'function') window.ridersSyncAdminLive();
+      renderOrganizedPanel();
+    }
+
+    function bucketStatus(raw) {
+      const s = String(raw || 'pending').toLowerCase();
+      if (s === 'approved' || s === 'verified') return 'verified';
+      if (s === 'pending') return 'pending';
+      return 'unverified'; // rejected / suspended / cancelled
+    }
+
+    function userCard(u, mode) {
+      const isOwner = u.active_mode === 'owner';
+      const badgeColor = isOwner ? '#FACC15' : '#38BDF8';
+      const kycTag = u.ai_verification_status ? ' · ' + esc(String(u.ai_verification_status).replace(/_/g, ' ')) : '';
+      return '<div style="background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:12px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
+        + '<div>'
+        + '<div style="font-weight:700;font-size:13px;color:#FAFAFA;">' + esc(u.display_name || 'Unnamed User')
+        + ' <span style="font-size:10px;font-weight:800;color:' + badgeColor + ';margin-left:6px;text-transform:uppercase;">' + (isOwner ? 'Owner' : 'Rider') + '</span></div>'
+        + '<div style="font-size:11px;color:#A1A1AA;margin-top:2px;">Phone: ' + esc(u.phone || '—') + ' · Status: ' + esc(u.verification_status || 'pending') + kycTag + '</div>'
+        + '</div>'
+        + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+        + (mode !== 'verified' ? '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'approved\')" style="background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.45);color:#86EFAC;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Approve</button>' : '')
+        + (mode !== 'unverified' ? '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'rejected\')" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.45);color:#FCA5A5;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Reject</button>' : '')
+        + '</div></div>';
+    }
+
+    function bikeCard(b, mode) {
+      return '<div style="background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:12px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
+        + '<div>'
+        + '<div style="font-weight:700;font-size:13px;color:#FAFAFA;">' + esc(b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Motorcycle')
+        + ' <span style="font-size:10px;font-weight:800;color:#FACC15;margin-left:6px;">' + esc(b.plate_number || 'No plate') + '</span></div>'
+        + '<div style="font-size:11px;color:#A1A1AA;margin-top:2px;">' + esc(b.island || 'Malé') + ' · Status: ' + esc(b.status || 'pending') + '</div>'
+        + '</div>'
+        + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+        + (mode !== 'verified' ? '<button type="button" onclick="window.adminSetBikeStatus(\'' + esc(b.id) + '\', \'approved\')" style="background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.45);color:#86EFAC;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Approve</button>' : '')
+        + (mode !== 'unverified' ? '<button type="button" onclick="window.adminSetBikeStatus(\'' + esc(b.id) + '\', \'suspended\')" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.45);color:#FCA5A5;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Suspend</button>' : '')
+        + '</div></div>';
+    }
+
+    function renderOrganizedPanel() {
+      const host = document.getElementById('panel-verifications');
+      if (!host) return;
+      let sec = document.getElementById('admin-org-directory');
+      if (host.classList.contains('hidden')) {
         if (sec) sec.style.display = 'none';
         return;
       }
-
       if (!sec) {
         sec = document.createElement('div');
-        sec.id = 'admin-account-verifs-box';
-        sec.style.cssText = 'background:#121216;border:1px solid #27272A;border-radius:16px;padding:16px;margin-bottom:16px;color:#FAFAFA;';
-        const heading = Array.from(document.querySelectorAll('h1,h2,h3')).find(h => (h.textContent || '').includes('Bike Verification Requests'));
-        if (heading && heading.parentElement) {
-          heading.parentElement.parentElement.insertBefore(sec, heading.parentElement);
-        } else {
-          hostTab.prepend(sec);
-        }
+        sec.id = 'admin-org-directory';
+        sec.style.cssText = 'background:#121216;border:1px solid #27272A;border-radius:18px;padding:16px;margin-bottom:16px;color:#FAFAFA;';
+        host.prepend(sec);
       }
       sec.style.display = 'block';
-      const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+      const nonAdmins = rawProfiles.filter(p => p.role !== 'admin');
+      const counts = {
+        verified: nonAdmins.filter(u => bucketStatus(u.verification_status) === 'verified').length + rawBikes.filter(b => bucketStatus(b.status) === 'verified').length,
+        pending: nonAdmins.filter(u => bucketStatus(u.verification_status) === 'pending').length + rawBikes.filter(b => bucketStatus(b.status) === 'pending').length,
+        unverified: nonAdmins.filter(u => bucketStatus(u.verification_status) === 'unverified').length + rawBikes.filter(b => bucketStatus(b.status) === 'unverified').length
+      };
+
+      const owners = nonAdmins.filter(u => u.active_mode === 'owner' && bucketStatus(u.verification_status) === activeOrgView);
+      const riders = nonAdmins.filter(u => u.active_mode !== 'owner' && bucketStatus(u.verification_status) === activeOrgView);
+      const bikes = rawBikes.filter(b => bucketStatus(b.status) === activeOrgView);
+
+      const tabBtn = (id, label, color) => {
+        const on = activeOrgView === id;
+        return '<button type="button" onclick="window.setAdminOrgView(\'' + id + '\')" style="flex:1;padding:9px 8px;border-radius:11px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ' + (on ? color : '#27272A') + ';background:' + (on ? color : '#1A1A20') + ';color:' + (on ? '#09090B' : '#A1A1AA') + ';">'
+          + label + ' (' + counts[id] + ')</button>';
+      };
+
+      const sectionHtml = (title, items, renderer, emptyMsg) =>
+        '<div style="margin-top:14px;">'
+        + '<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#D4D4D8;margin-bottom:4px;">' + title + ' (' + items.length + ')</div>'
+        + (items.length ? items.map(renderer).join('') : '<div style="font-size:12px;color:#71717A;padding:6px 0;">' + emptyMsg + '</div>')
+        + '</div>';
 
       sec.innerHTML =
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
-        + '<div><div style="font-size:16px;font-weight:800;">Account Verification Requests</div>'
-        + '<div style="font-size:12px;color:#A1A1AA;">Approve or reject newly registered Riders &amp; Bike Owners.</div></div>'
-        + '<span style="background:#FACC15;color:#09090B;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;">' + pendingUsers.length + ' pending</span>'
+        '<div style="font-size:17px;font-weight:800;margin-bottom:2px;">Organized Verification Directory</div>'
+        + '<div style="font-size:12px;color:#A1A1AA;margin-bottom:12px;">Separate views for Verified, Pending, and Unverified Owners, Riders &amp; Bikes.</div>'
+        + '<div style="display:flex;gap:8px;margin-bottom:6px;">'
+        + tabBtn('verified', 'Verified', '#22C55E')
+        + tabBtn('pending', 'Pending', '#FACC15')
+        + tabBtn('unverified', 'Unverified', '#EF4444')
         + '</div>'
-        + (pendingUsers.length
-            ? pendingUsers.map(u =>
-                '<div style="background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:12px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
-                + '<div><div style="font-weight:700;font-size:13px;">' + esc(u.name) + ' <span style="font-size:10px;color:#FACC15;font-weight:700;margin-left:6px;">' + esc(u.type) + '</span></div>'
-                + '<div style="font-size:11px;color:#A1A1AA;margin-top:2px;">Phone: ' + esc(u.phone || '—') + ' · Joined: ' + esc(u.joined || '—') + '</div></div>'
-                + '<div style="display:flex;gap:8px;">'
-                + '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'approved\')" style="background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.45);color:#86EFAC;padding:6px 12px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;">Approve</button>'
-                + '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'rejected\')" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.45);color:#FCA5A5;padding:6px 12px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;">Reject</button>'
-                + '</div></div>'
-              ).join('')
-            : '<div style="color:#71717A;font-size:12px;padding:8px 0;">All registered accounts are verified (or none registered yet).</div>'
-          );
+        + sectionHtml('Owners', owners, u => userCard(u, activeOrgView), 'No owners in this tab.')
+        + sectionHtml('Riders', riders, u => userCard(u, activeOrgView), 'No riders in this tab.')
+        + sectionHtml('Bikes', bikes, b => bikeCard(b, activeOrgView), 'No bikes in this tab.');
 
-      // Update PENDING VERIFICATIONS KPI card to count pending accounts + pending bikes
-      const pendingBikes = Array.isArray(data.bikes) ? data.bikes.filter(b => b.status === 'pending').length : 0;
-      const totalPending = pendingUsers.length + pendingBikes;
+      // Update KPI card
       const kpiCards = document.querySelectorAll('.text-2xl.font-black.text-gold-500');
       kpiCards.forEach(el => {
         if ((el.parentElement?.textContent || '').toUpperCase().includes('PENDING VERIFICATIONS')) {
-          el.textContent = String(totalPending);
+          el.textContent = String(counts.pending);
         }
       });
     }
 
-    const origRender = window.render;
     window.addEventListener('DOMContentLoaded', () => {
-      if (typeof render === 'function') {
-        const prev = render;
-        window.render = function() { prev(); setTimeout(renderAccountVerifications, 10); };
-      }
-      document.addEventListener('click', () => setTimeout(renderAccountVerifications, 40));
-      setInterval(renderAccountVerifications, 1500);
+      setTimeout(refreshRaw, 350);
+      document.addEventListener('click', () => setTimeout(renderOrganizedPanel, 60));
+      setInterval(refreshRaw, 8000);
     });
   })();
 </script>

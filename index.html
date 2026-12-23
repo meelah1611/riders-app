@@ -2005,8 +2005,29 @@
         <form id="ra-form" class="space-y-3.5">
           <div id="ra-signup-fields" class="hidden space-y-3.5">
             <div>
-              <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Full Name</label>
+              <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Full Name (exactly as in ID Card)</label>
               <input id="ra-name" type="text" placeholder="e.g. Ahmed Ali" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#FACC15]" />
+            </div>
+            <div class="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-3 space-y-2.5">
+              <div class="text-[11px] font-bold text-[#FACC15]">AI Identity Verification (Required)</div>
+              <div>
+                <label class="block text-[11px] text-zinc-300 font-semibold mb-1">1. National ID Card Photo</label>
+                <input id="ra-id-file" type="file" accept="image/*" class="w-full text-[11px] text-zinc-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:text-white file:font-semibold" />
+                <img id="ra-id-prev" class="hidden mt-1.5 h-20 rounded-lg object-cover border border-zinc-700" alt="ID preview" />
+                <div class="text-[10px] text-zinc-500 mt-0.5">AI checks name matches your ID card.</div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-zinc-300 font-semibold mb-1">2. Driving License Photo</label>
+                <input id="ra-lic-file" type="file" accept="image/*" class="w-full text-[11px] text-zinc-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:text-white file:font-semibold" />
+                <img id="ra-lic-prev" class="hidden mt-1.5 h-20 rounded-lg object-cover border border-zinc-700" alt="License preview" />
+                <div class="text-[10px] text-zinc-500 mt-0.5">AI extracts expiry date, category, name &amp; ID number.</div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-zinc-300 font-semibold mb-1">3. Live Selfie</label>
+                <input id="ra-selfie-file" type="file" accept="image/*" capture="user" class="w-full text-[11px] text-zinc-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#FACC15] file:text-[#09090B] file:font-bold" />
+                <img id="ra-selfie-prev" class="hidden mt-1.5 h-20 w-20 rounded-full object-cover border-2 border-[#FACC15]" alt="Selfie preview" />
+                <div class="text-[10px] text-zinc-500 mt-0.5">Opens front camera for a live selfie match.</div>
+              </div>
             </div>
             <div>
               <label class="block text-[11px] font-semibold text-zinc-400 mb-1.5">Phone Number</label>
@@ -2695,6 +2716,91 @@
             pushAlert('approvals', 'Verification Update', 'Account status updated.');
           })
           .subscribe();
+      }
+    });
+  })();
+</script>
+
+
+<script>
+  (function() {
+    function bindPreview(inputId, imgId) {
+      const inp = document.getElementById(inputId);
+      const img = document.getElementById(imgId);
+      if (!inp || !img) return;
+      inp.addEventListener('change', () => {
+        const file = inp.files && inp.files[0];
+        if (!file) { img.classList.add('hidden'); return; }
+        img.src = URL.createObjectURL(file);
+        img.classList.remove('hidden');
+      });
+    }
+
+    async function uploadKycDocs(userId) {
+      const sb = window.ridersAuth;
+      if (!sb || !userId) return;
+      const specs = [
+        ['ra-id-file', 'id_card'],
+        ['ra-lic-file', 'license'],
+        ['ra-selfie-file', 'selfie']
+      ];
+      const paths = {};
+      for (const [id, key] of specs) {
+        const inp = document.getElementById(id);
+        const file = inp && inp.files && inp.files[0];
+        if (!file) continue;
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+        const path = userId + '/' + key + '.' + ext;
+        const { error } = await sb.storage.from('kyc-docs').upload(path, file, { upsert: true });
+        if (!error) paths[key + '_path'] = path;
+        else console.warn('KYC upload note (' + key + '):', error.message);
+      }
+      if (Object.keys(paths).length) {
+        await sb.from('profiles').update({
+          id_card_path: paths.id_card_path || null,
+          license_path: paths.license_path || null,
+          selfie_path: paths.selfie_path || null,
+          ai_verification_status: 'pending_ai_review'
+        }).eq('id', userId);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      bindPreview('ra-id-file', 'ra-id-prev');
+      bindPreview('ra-lic-file', 'ra-lic-prev');
+      bindPreview('ra-selfie-file', 'ra-selfie-prev');
+
+      // Validate all 3 KYC photos are selected before Create Account submits
+      const form = document.getElementById('ra-form');
+      if (form) {
+        form.addEventListener('submit', (ev) => {
+          const submitTxt = (document.getElementById('ra-submit')?.textContent || '').trim();
+          if (!submitTxt.includes('Create Account')) return;
+          const idOk = document.getElementById('ra-id-file')?.files?.length > 0;
+          const licOk = document.getElementById('ra-lic-file')?.files?.length > 0;
+          const selfOk = document.getElementById('ra-selfie-file')?.files?.length > 0;
+          if (!idOk || !licOk || !selfOk) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const al = document.getElementById('ra-alert');
+            if (al) {
+              al.textContent = 'Please upload your ID card photo, driving license photo, and take a live selfie.';
+              al.className = 'mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border bg-red-500/10 border-red-500/40 text-red-300';
+              al.classList.remove('hidden');
+            }
+          }
+        }, true);
+      }
+
+      // Upload KYC docs immediately once auth session is created on signup
+      if (window.ridersAuth) {
+        window.ridersAuth.auth.onAuthStateChange(async (evt, session) => {
+          if ((evt === 'SIGNED_IN' || evt === 'USER_UPDATED') && session?.user) {
+            const hasFiles = ['ra-id-file', 'ra-lic-file', 'ra-selfie-file']
+              .some(id => (document.getElementById(id)?.files?.length || 0) > 0);
+            if (hasFiles) await uploadKycDocs(session.user.id);
+          }
+        });
       }
     });
   })();
