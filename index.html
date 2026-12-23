@@ -624,9 +624,9 @@
       <!-- Owner Tab: PROFILE -->
       <div id="owner-tab-profile" class="hidden space-y-4 fade-in">
         <div class="bg-surface border border-zinc-800 rounded-2xl p-4 flex items-center gap-4">
-          <div class="w-16 h-16 rounded-full gold-gradient flex items-center justify-center text-black font-black text-xl">MH</div>
+          <div class="w-16 h-16 rounded-full gold-gradient flex items-center justify-center text-black font-black text-xl" id="profile-avatar-initials">R</div>
           <div class="flex-1 min-w-0">
-            <div class="font-bold text-white text-lg">Mausoom Haleem</div>
+            <div class="font-bold text-white text-lg" id="profile-display-name">Guest Rider</div>
             <div id="profile-sub-line" class="text-xs text-zinc-400">Guest mode · Sign in to book or list bikes</div>
             <div class="flex flex-wrap gap-1.5 mt-1.5">
               <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Verified owner</span>
@@ -2148,6 +2148,11 @@
         const { data } = await client.from('profiles').select('*').eq('id', user.id).maybeSingle();
         currentProfile = data || { id: user.id, display_name: user.user_metadata?.display_name || user.email.split('@')[0], active_mode: 'renter' };
         window.ridersCurrentUser = { id: user.id, email: user.email, ...currentProfile }; const psl = document.getElementById('profile-sub-line'); if (psl) psl.textContent = (currentProfile.phone || user.email) + ' · ' + (currentProfile.active_mode === 'owner' ? 'Bike Owner' : 'Rider');
+        const pdn = document.getElementById('profile-display-name');
+        const pai = document.getElementById('profile-avatar-initials');
+        const realName = currentProfile.display_name || user.email.split('@')[0];
+        if (pdn) pdn.textContent = realName;
+        if (pai) pai.textContent = realName.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'R';
 
         if (typeof state !== 'undefined') {
           if (currentProfile.active_mode === 'owner' || currentProfile.active_mode === 'renter') {
