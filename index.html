@@ -509,10 +509,10 @@
       <div id="renter-profile" class="hidden flex-1 px-4 pt-5 space-y-4 fade-in">
         <h2 class="text-2xl font-extrabold text-white">Profile</h2>
         <div class="bg-surface border border-zinc-800 rounded-2xl p-4 flex items-center gap-4">
-          <div class="w-14 h-14 rounded-full gold-gradient flex items-center justify-center text-black font-black text-lg">AR</div>
+          <div id="renter-avatar-initials" class="w-14 h-14 rounded-full gold-gradient flex items-center justify-center text-black font-black text-lg">G</div>
           <div class="min-w-0 flex-1">
-            <div class="font-bold text-white text-base">Aishath Mohamed</div>
-            <div class="text-xs text-zinc-400">rider@riders.mv · Category A Verified</div>
+            <div id="renter-display-name" class="font-bold text-white text-base truncate">Guest Rider</div>
+            <div id="renter-sub-line" class="text-xs text-zinc-400 truncate">Guest mode · Sign in to book bikes</div>
           </div>
         </div>
         <button type="button" data-goto-mode="owner" class="w-full rounded-2xl blue-gradient border border-blue-400/25 p-4 flex items-center justify-between text-white">
@@ -521,6 +521,9 @@
             <div class="text-xs text-blue-100/80">Manage your fleet &amp; earnings</div>
           </div>
           <i data-lucide="arrow-right" class="w-5 h-5 text-gold-400"></i>
+        </button>
+        <button type="button" id="renter-auth-action-btn" class="w-full rounded-2xl gold-gradient text-black p-4 flex items-center justify-center gap-2 font-extrabold text-sm transition active:scale-[0.99]">
+          Sign In / Create Account
         </button>
       </div>
 
@@ -641,6 +644,9 @@
         <button type="button" data-goto-mode="renter" class="w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 text-zinc-950 p-4 flex items-center justify-between font-extrabold text-sm">
           <span>Switch to Renter Showroom</span>
           <i data-lucide="arrow-right" class="w-5 h-5"></i>
+        </button>
+        <button type="button" id="owner-auth-action-btn" class="w-full rounded-2xl gold-gradient text-black p-4 flex items-center justify-center gap-2 font-extrabold text-sm transition active:scale-[0.99]">
+          Sign In / Create Account
         </button>
       </div>
 
@@ -2227,34 +2233,61 @@
     }
 
     function updateAccountBadges() {
-      // Subtle top-right sign-in / sign-out trigger inside the app (no "Supabase" branding)
-      let btn = document.getElementById('riders-acct-chip');
-      if (!btn) {
-        btn = document.createElement('button');
-        btn.id = 'riders-acct-chip';
-        btn.type = 'button';
-        btn.style.cssText = 'position:fixed;top:12px;right:12px;z-index:60;background:rgba(18,18,22,0.92);border:1px solid #27272A;color:#FAFAFA;padding:6px 12px;border-radius:999px;font-size:11px;font-weight:700;backdrop-filter:blur(10px);cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 4px 16px rgba(0,0,0,0.35);';
-        btn.onclick = () => {
-          if (currentUser) {
-            if (confirm('Signed in as ' + (currentProfile?.display_name || currentUser.email) + '.\n\nSign out?')) {
-              client.auth.signOut().then(() => {
-                guestBypassed = false;
-                if (typeof toast === 'function') toast('Signed out', 'info');
-                window.openRidersAuth('in');
-              });
-            }
-          } else {
-            window.openRidersAuth('in');
+      // Remove any legacy floating account chip
+      const legacyChip = document.getElementById('riders-acct-chip');
+      if (legacyChip) legacyChip.remove();
+
+      const handleAuthAction = () => {
+        if (currentUser) {
+          if (confirm('Signed in as ' + (currentProfile?.display_name || currentUser.email) + '.\n\nSign out?')) {
+            client.auth.signOut().then(() => {
+              guestBypassed = false;
+              if (typeof toast === 'function') toast('Signed out', 'info');
+              window.openRidersAuth('in');
+            });
           }
-        };
-        document.body.appendChild(btn);
-      }
-      if (currentUser) {
-        const first = (currentProfile?.display_name || currentUser.email.split('@')[0]).split(' ')[0];
-        btn.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#22C55E;display:inline-block;"></span>' + first;
-      } else {
-        btn.innerHTML = 'Sign In';
-      }
+        } else {
+          window.openRidersAuth('in');
+        }
+      };
+
+      const realName = currentUser ? (currentProfile?.display_name || currentUser.email.split('@')[0]) : 'Guest Rider';
+      const initials = currentUser
+        ? (realName.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'R')
+        : 'G';
+      const subText = currentUser
+        ? ((currentProfile?.phone || currentUser.email) + ' · ' + (currentProfile?.active_mode === 'owner' ? 'Bike Owner' : 'Rider'))
+        : 'Guest mode · Sign in to book or list bikes';
+
+      // Sync Renter Profile card
+      const rInit = document.getElementById('renter-avatar-initials');
+      const rName = document.getElementById('renter-display-name');
+      const rSub = document.getElementById('renter-sub-line');
+      if (rInit) rInit.textContent = initials;
+      if (rName) rName.textContent = realName;
+      if (rSub) rSub.textContent = subText;
+
+      // Sync Owner Profile card
+      const oInit = document.getElementById('profile-avatar-initials');
+      const oName = document.getElementById('profile-display-name');
+      const oSub = document.getElementById('profile-sub-line');
+      if (oInit) oInit.textContent = initials;
+      if (oName) oName.textContent = realName;
+      if (oSub) oSub.textContent = subText;
+
+      // Sync Sign In / Sign Out buttons inside both Profile tabs
+      ['renter-auth-action-btn', 'owner-auth-action-btn'].forEach(id => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.onclick = handleAuthAction;
+        if (currentUser) {
+          b.className = 'w-full rounded-2xl bg-red-500/10 border border-red-500/35 hover:bg-red-500/20 text-red-400 p-4 flex items-center justify-center gap-2 font-extrabold text-sm transition active:scale-[0.99]';
+          b.textContent = 'Sign Out (' + realName.split(' ')[0] + ')';
+        } else {
+          b.className = 'w-full rounded-2xl gold-gradient text-black p-4 flex items-center justify-center gap-2 font-extrabold text-sm transition active:scale-[0.99]';
+          b.textContent = 'Sign In / Create Account';
+        }
+      });
     }
 
     async function syncLiveData() {
