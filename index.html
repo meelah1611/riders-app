@@ -2104,6 +2104,39 @@
       if (el) el.classList.add('hidden');
     }
 
+    
+    function showAccountPendingScreen(displayName, needsEmailConfirm, onDone) {
+      const card = document.querySelector('#riders-auth-screen .bg-\\[\\#121216\\]');
+      if (!card) return;
+      let panel = document.getElementById('ra-pending-panel');
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'ra-pending-panel';
+        panel.className = 'text-center py-4 space-y-4';
+        card.appendChild(panel);
+      }
+      // Hide normal form / tabs
+      Array.from(card.children).forEach(ch => { if (ch !== panel) ch.style.display = 'none'; });
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+      panel.style.display = 'block';
+      panel.innerHTML =
+        '<div class="mx-auto w-14 h-14 rounded-2xl bg-[#FACC15]/15 border border-[#FACC15]/40 flex items-center justify-center text-2xl">⏳</div>'
+        + '<div>'
+        + '<h2 class="text-xl font-extrabold text-white">Account Created!</h2>'
+        + '<p class="text-xs text-zinc-300 mt-2 leading-relaxed">Hi <strong>' + esc(displayName || 'there') + '</strong>, your RIDERS account is created and is <strong class="text-[#FACC15]">pending verification</strong>.</p>'
+        + '<p class="text-[11px] text-zinc-400 mt-2 leading-relaxed">Your ID card, driving license, and live selfie are queued for review. Once approved, you\'ll have full access to bookings and chat.</p>'
+        + (needsEmailConfirm ? '<div class="mt-3 rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 text-[11px] text-amber-200">Please also check your email inbox and click the confirmation link.</div>' : '')
+        + '</div>'
+        + '<button id="ra-pending-done" type="button" class="w-full py-3.5 rounded-2xl bg-[#FACC15] text-[#09090B] font-extrabold text-sm hover:brightness-105 transition">'
+        + (needsEmailConfirm ? 'Back to Sign In' : 'Continue to RIDERS →')
+        + '</button>';
+      document.getElementById('ra-pending-done').onclick = () => {
+        panel.style.display = 'none';
+        Array.from(card.children).forEach(ch => { if (ch !== panel) ch.style.display = ''; });
+        if (typeof onDone === 'function') onDone();
+      };
+    }
+
     function setTab(tab) {
       authTab = tab;
       clearAlert();
@@ -2272,9 +2305,17 @@
           const display_name = document.getElementById('ra-name').value.trim();
           const phone = document.getElementById('ra-phone').value.trim();
           if (!display_name) {
-            showAlert('Please enter your full name.', 'err');
+            showAlert('Please enter your full name (as in ID card).', 'err');
             return;
           }
+          const idFile = document.getElementById('ra-id-file')?.files?.[0] || null;
+          const licFile = document.getElementById('ra-lic-file')?.files?.[0] || null;
+          const selfieFile = document.getElementById('ra-selfie-file')?.files?.[0] || null;
+          if (!idFile || !licFile || !selfieFile) {
+            showAlert('Please upload your ID card photo, driving license photo, and take a live selfie.', 'err');
+            return;
+          }
+
           const { data, error } = await client.auth.signUp({
             email,
             password,
@@ -2284,27 +2325,37 @@
             showAlert(error.message, 'err');
             return;
           }
-          if (data.user) {
-            await client.from('profiles').upsert({
+          if (data.session && data.user) {
+            const { error: profErr } = await client.from('profiles').upsert({
               id: data.user.id,
               display_name,
               phone: phone || null,
-              active_mode: selectedRole
+              active_mode: selectedRole,
+              verification_status: 'pending'
             });
-          }
-          if (data.session) {
-            await loadProfile(data.user);
-            window.closeRidersAuth();
-            if (typeof state !== 'undefined' && pendingAfterAuth !== 'booking' && pendingAfterAuth !== 'chat') {
-              state.view = pendingAfterAuth === 'owner' ? 'owner' : 'mode';
-              if (pendingAfterAuth === 'owner') state.mode = 'owner';
-              if (typeof saveState === 'function') saveState();
-              if (typeof render === 'function') render();
+            if (profErr) {
+              console.warn('Profile upsert error:', profErr.message);
             }
-            if (typeof toast === 'function') toast('Welcome to RIDERS, ' + display_name + '!', 'success');
+            if (typeof window.ridersUploadKycDocs === 'function') {
+              btn.textContent = 'Uploading verification docs…';
+              await window.ridersUploadKycDocs(data.user.id);
+            }
+            await loadProfile(data.user);
+            showAccountPendingScreen(display_name, false, () => {
+              window.closeRidersAuth();
+              if (typeof state !== 'undefined' && pendingAfterAuth !== 'booking' && pendingAfterAuth !== 'chat') {
+                state.view = pendingAfterAuth === 'owner' ? 'owner' : 'mode';
+                if (pendingAfterAuth === 'owner') state.mode = 'owner';
+                if (typeof saveState === 'function') saveState();
+                if (typeof render === 'function') render();
+              }
+              if (typeof toast === 'function') toast('Account created — pending verification.', 'success');
+            });
           } else {
-            showAlert('Account created! Please check your email to confirm, then sign in.', 'ok');
-            setTab('in');
+            showAccountPendingScreen(display_name, true, () => {
+              setTab('in');
+              showAlert('Account created and pending verification. Confirm your email, then sign in.', 'ok');
+            });
           }
         } else {
           const { data, error } = await client.auth.signInWithPassword({ email, password });
@@ -2770,38 +2821,7 @@
       bindPreview('ra-lic-file', 'ra-lic-prev');
       bindPreview('ra-selfie-file', 'ra-selfie-prev');
 
-      // Validate all 3 KYC photos are selected before Create Account submits
-      const form = document.getElementById('ra-form');
-      if (form) {
-        form.addEventListener('submit', (ev) => {
-          const submitTxt = (document.getElementById('ra-submit')?.textContent || '').trim();
-          if (!submitTxt.includes('Create Account')) return;
-          const idOk = document.getElementById('ra-id-file')?.files?.length > 0;
-          const licOk = document.getElementById('ra-lic-file')?.files?.length > 0;
-          const selfOk = document.getElementById('ra-selfie-file')?.files?.length > 0;
-          if (!idOk || !licOk || !selfOk) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            const al = document.getElementById('ra-alert');
-            if (al) {
-              al.textContent = 'Please upload your ID card photo, driving license photo, and take a live selfie.';
-              al.className = 'mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border bg-red-500/10 border-red-500/40 text-red-300';
-              al.classList.remove('hidden');
-            }
-          }
-        }, true);
-      }
-
-      // Upload KYC docs immediately once auth session is created on signup
-      if (window.ridersAuth) {
-        window.ridersAuth.auth.onAuthStateChange(async (evt, session) => {
-          if ((evt === 'SIGNED_IN' || evt === 'USER_UPDATED') && session?.user) {
-            const hasFiles = ['ra-id-file', 'ra-lic-file', 'ra-selfie-file']
-              .some(id => (document.getElementById(id)?.files?.length || 0) > 0);
-            if (hasFiles) await uploadKycDocs(session.user.id);
-          }
-        });
-      }
+      window.ridersUploadKycDocs = uploadKycDocs;
     });
   })();
 </script>
