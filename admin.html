@@ -153,7 +153,7 @@
           <button type="button" onclick="refreshAll(true)" class="p-2 rounded-lg text-zinc-300 hover:text-gold-400 hover:bg-card transition" title="Refresh live data">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i>
           </button>
-          <button type="button" onclick="goTab('users')" class="relative p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-card transition" title="Pending verifications">
+          <button type="button" onclick="openAdminNotifModal()" class="relative p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-card transition" title="System Notifications &amp; Alerts">
             <i data-lucide="bell" class="w-5 h-5"></i>
             <span id="bell-count" class="hidden absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
           </button>
@@ -856,5 +856,274 @@
       setInterval(() => { if (state.adminUser) refreshAll(false); }, 10000);
     })();
   </script>
+
+  <!-- ADMIN SYSTEM NOTIFICATIONS MODAL -->
+  <div id="admin-notif-modal" class="hidden fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#121216] border border-zinc-800 rounded-3xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between bg-card shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-white">System Notifications</h3>
+          <div id="an-perm-badge" class="text-[11px] font-semibold text-zinc-400 mt-0.5">Checking permission…</div>
+        </div>
+        <button type="button" onclick="closeAdminNotifModal()" class="w-8 h-8 rounded-full bg-panel border border-zinc-700 text-zinc-300 hover:text-white flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="flex gap-2">
+          <button type="button" id="an-enable-btn" onclick="enableAdminSysNotifications()" class="flex-1 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black text-xs font-extrabold transition">Enable Notifications</button>
+          <button type="button" onclick="sendAdminTestNotification()" class="px-3.5 py-2.5 rounded-xl bg-panel border border-gold-500/40 text-gold-400 text-xs font-bold hover:bg-gold-500/10 transition">Send Test</button>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <label class="flex items-center justify-between bg-panel border border-zinc-800 rounded-xl px-3.5 py-2.5 cursor-pointer">
+            <span>New Rider / Owner Registrations</span>
+            <input type="checkbox" data-an-pref="users" class="accent-yellow-400 w-4 h-4" />
+          </label>
+          <label class="flex items-center justify-between bg-panel border border-zinc-800 rounded-xl px-3.5 py-2.5 cursor-pointer">
+            <span>New Bikes Submitted</span>
+            <input type="checkbox" data-an-pref="bikes" class="accent-yellow-400 w-4 h-4" />
+          </label>
+          <label class="flex items-center justify-between bg-panel border border-zinc-800 rounded-xl px-3.5 py-2.5 cursor-pointer">
+            <span>Bookings &amp; Status Updates</span>
+            <input type="checkbox" data-an-pref="bookings" class="accent-yellow-400 w-4 h-4" />
+          </label>
+          <label class="flex items-center justify-between bg-panel border border-zinc-800 rounded-xl px-3.5 py-2.5 cursor-pointer">
+            <span>Alert Sound Chime</span>
+            <input type="checkbox" data-an-pref="sound" class="accent-yellow-400 w-4 h-4" />
+          </label>
+          <label class="flex items-center justify-between bg-panel border border-zinc-800 rounded-xl px-3.5 py-2.5 cursor-pointer">
+            <span>OS System Push Alerts</span>
+            <input type="checkbox" data-an-pref="system" class="accent-yellow-400 w-4 h-4" />
+          </label>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-zinc-300 uppercase tracking-wider">Recent Live Alerts</span>
+            <button type="button" onclick="clearAdminNotifFeed()" class="text-[11px] text-zinc-400 hover:text-white">Clear</button>
+          </div>
+          <div id="an-feed" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const PREF_KEY = 'riders_admin_notif_prefs_v1';
+      const FEED_KEY = 'riders_admin_notif_feed_v1';
+      const defaults = { users: true, bikes: true, bookings: true, sound: true, system: true };
+      let prefs = { ...defaults, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') };
+      let feed = JSON.parse(localStorage.getItem(FEED_KEY) || '[]');
+      let rtChannel = null;
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+
+      function savePrefs() { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); }
+      function saveFeed() { localStorage.setItem(FEED_KEY, JSON.stringify(feed.slice(0, 30))); }
+
+      function playChime() {
+        if (!prefs.sound) return;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          const ctx = new AC();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(740, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(1040, ctx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(); osc.stop(ctx.currentTime + 0.28);
+        } catch (_) {}
+      }
+
+      async function fireSystemNotification(cat, title, body) {
+        if (!prefs.system || !('Notification' in window) || Notification.permission !== 'granted') return;
+        const opts = {
+          body: body || '',
+          vibrate: [160, 80, 160],
+          tag: 'riders-admin-' + (cat || 'alert'),
+          renotify: true,
+          data: { url: './admin.html' }
+        };
+        try {
+          if (navigator.serviceWorker) {
+            const reg = await navigator.serviceWorker.ready;
+            await reg.showNotification(title, opts);
+            return;
+          }
+        } catch (_) {}
+        try { new Notification(title, opts); } catch (_) {}
+      }
+
+      function pushAdminAlert(cat, title, body) {
+        if (cat && prefs[cat] === false) return;
+        feed.unshift({ title, body, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+        saveFeed();
+        renderFeed();
+        playChime();
+        if (typeof toast === 'function') toast(title + (body ? ' — ' + body : ''));
+        fireSystemNotification(cat, title, body);
+      }
+
+      function renderPermBadge() {
+        const badge = document.getElementById('an-perm-badge');
+        const btn = document.getElementById('an-enable-btn');
+        if (!badge) return;
+        if (!('Notification' in window)) {
+          badge.textContent = 'System notifications not supported on this browser';
+          badge.className = 'text-[11px] font-semibold text-amber-400 mt-0.5';
+          if (btn) btn.disabled = true;
+          return;
+        }
+        const p = Notification.permission;
+        if (p === 'granted') {
+          badge.textContent = '● Active — System alerts enabled';
+          badge.className = 'text-[11px] font-semibold text-emerald-400 mt-0.5';
+          if (btn) btn.textContent = 'Notifications Enabled ✓';
+        } else if (p === 'denied') {
+          badge.textContent = 'Blocked in browser settings (allow notifications for this site)';
+          badge.className = 'text-[11px] font-semibold text-red-400 mt-0.5';
+          if (btn) btn.textContent = 'Permission Blocked';
+        } else {
+          badge.textContent = 'Not enabled yet — tap Enable Notifications';
+          badge.className = 'text-[11px] font-semibold text-amber-300 mt-0.5';
+          if (btn) btn.textContent = 'Enable Notifications';
+        }
+      }
+
+      function renderFeed() {
+        const el = document.getElementById('an-feed');
+        if (!el) return;
+        if (!feed.length) {
+          el.innerHTML = '<div class="bg-panel border border-zinc-800 rounded-xl p-4 text-center text-xs text-zinc-500">No alerts yet.</div>';
+          return;
+        }
+        el.innerHTML = feed.slice(0, 15).map(item =>
+          '<div class="bg-panel border border-zinc-800 rounded-xl px-3 py-2.5">'
+          + '<div class="flex items-center justify-between gap-2"><div class="text-xs font-bold text-white">' + esc(item.title) + '</div><div class="text-[10px] text-zinc-500 shrink-0">' + esc(item.time) + '</div></div>'
+          + (item.body ? '<div class="text-[11px] text-zinc-400 mt-0.5">' + esc(item.body) + '</div>' : '')
+          + '</div>'
+        ).join('');
+      }
+
+      function syncToggles() {
+        document.querySelectorAll('[data-an-pref]').forEach(cb => {
+          const k = cb.getAttribute('data-an-pref');
+          cb.checked = !!prefs[k];
+          cb.onchange = () => { prefs[k] = cb.checked; savePrefs(); };
+        });
+      }
+
+      window.openAdminNotifModal = function() {
+        document.getElementById('admin-notif-modal').classList.remove('hidden');
+        renderPermBadge(); syncToggles(); renderFeed();
+      };
+      window.closeAdminNotifModal = function() {
+        document.getElementById('admin-notif-modal').classList.add('hidden');
+      };
+      window.clearAdminNotifFeed = function() {
+        feed = []; saveFeed(); renderFeed();
+      };
+      window.enableAdminSysNotifications = async function() {
+        if (!('Notification' in window)) return;
+        try {
+          if (navigator.serviceWorker) await navigator.serviceWorker.register('./sw.js');
+          const res = await Notification.requestPermission();
+          if (res === 'granted') {
+            prefs.system = true; savePrefs(); syncToggles();
+            pushAdminAlert('bookings', 'RIDERS Admin Alerts Active', 'You will now receive system notifications.');
+          }
+        } catch (e) {}
+        renderPermBadge();
+      };
+      window.sendAdminTestNotification = function() {
+        pushAdminAlert('bookings', 'RIDERS Admin Test', 'System notification is working!');
+      };
+
+      document.getElementById('admin-notif-modal').addEventListener('click', e => {
+        if (e.target.id === 'admin-notif-modal') window.closeAdminNotifModal();
+      });
+
+      // Live Supabase Realtime listeners for Admin
+      function startRealtime() {
+        if (rtChannel || !window.ridersAdminAuth) return;
+        rtChannel = window.ridersAdminAuth
+          .channel('riders-admin-sys-alerts')
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, payload => {
+            const p = payload.new || {};
+            const who = p.active_mode === 'owner' ? 'Bike Owner' : 'Rider';
+            pushAdminAlert('users', 'New ' + who + ' Registered', (p.display_name || 'New user') + ' is pending verification.');
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'motorcycles' }, payload => {
+            const b = payload.new || {};
+            pushAdminAlert('bikes', 'New Bike Submitted', (b.title || 'Motorcycle') + (b.plate_number ? ' (' + b.plate_number + ')' : ''));
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, payload => {
+            const bk = payload.new || {};
+            pushAdminAlert('bookings', 'New Booking Created', 'Booking #' + String(bk.id || '').slice(0, 6).toUpperCase());
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings' }, payload => {
+            const bk = payload.new || {};
+            pushAdminAlert('bookings', 'Booking Updated', 'Status: ' + (bk.status || 'updated'));
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .subscribe();
+      }
+      startRealtime();
+    })();
+  </script>
+
+<script>
+(function() {
+  async function initNativeFcmPush() {
+    const cap = window.Capacitor;
+    const Push = cap && cap.Plugins && cap.Plugins.PushNotifications;
+    if (!Push || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+    try {
+      let perm = await Push.checkPermissions();
+      if (perm.receive === 'prompt') perm = await Push.requestPermissions();
+      if (perm.receive !== 'granted') return;
+
+      Push.addListener('registration', async (token) => {
+        try {
+          const sb = window.ridersAdminAuth;
+          if (!sb || !token || !token.value) return;
+          const { data: { session } } = await sb.auth.getSession();
+          if (!session || !session.user) return;
+          await sb.from('device_push_tokens').upsert({
+            user_id: session.user.id,
+            app_kind: 'admin',
+            token: token.value,
+            platform: 'android',
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'token' });
+        } catch (_) {}
+      });
+
+      Push.addListener('pushNotificationReceived', (notif) => {
+        try {
+          const t = (notif && notif.title) || 'RIDERS Alert';
+          const b = (notif && notif.body) || '';
+          if (typeof toast === 'function') toast(t + (b ? ' — ' + b : ''));
+        } catch (_) {}
+      });
+
+      await Push.register();
+    } catch (_) {}
+  }
+  window.addEventListener('load', () => setTimeout(initNativeFcmPush, 1200));
+  window.initRidersNativePush = initNativeFcmPush;
+})();
+</script>
 </body>
 </html>

@@ -522,6 +522,10 @@
           </div>
           <i data-lucide="arrow-right" class="w-5 h-5 text-gold-400"></i>
         </button>
+        <button type="button" onclick="if(window.openNotificationSettings) window.openNotificationSettings();" class="w-full rounded-2xl bg-surface border border-zinc-800 hover:border-gold-500/40 p-4 flex items-center justify-between text-white text-sm font-bold transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4 text-gold-500"></i> System Notifications</span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-500"></i>
+        </button>
         <button type="button" id="renter-auth-action-btn" class="w-full rounded-2xl gold-gradient text-black p-4 flex items-center justify-center gap-2 font-extrabold text-sm transition active:scale-[0.99]">
           Sign In / Create Account
         </button>
@@ -644,6 +648,10 @@
         <button type="button" data-goto-mode="renter" class="w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 text-zinc-950 p-4 flex items-center justify-between font-extrabold text-sm">
           <span>Switch to Renter Showroom</span>
           <i data-lucide="arrow-right" class="w-5 h-5"></i>
+        </button>
+        <button type="button" onclick="if(window.openNotificationSettings) window.openNotificationSettings();" class="w-full rounded-2xl bg-surface border border-zinc-800 hover:border-gold-500/40 p-4 flex items-center justify-between text-white text-sm font-bold transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4 text-gold-500"></i> System Notifications</span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-500"></i>
         </button>
         <button type="button" id="owner-auth-action-btn" class="w-full rounded-2xl gold-gradient text-black p-4 flex items-center justify-center gap-2 font-extrabold text-sm transition active:scale-[0.99]">
           Sign In / Create Account
@@ -2671,7 +2679,14 @@
       playChime();
       if (typeof toast === 'function') toast(title + (body ? ' — ' + body : ''), 'gold');
       if (prefs.browser && 'Notification' in window && Notification.permission === 'granted') {
-        try { new Notification(title, { body }); } catch (e) {}
+        const opts = { body: body || '', vibrate: [140, 70, 140], tag: 'riders-' + (category || 'alert'), renotify: true, data: { url: './index.html' } };
+        if (navigator.serviceWorker) {
+          navigator.serviceWorker.ready
+            .then(reg => reg.showNotification(title, opts))
+            .catch(() => { try { new Notification(title, opts); } catch (e) {} });
+        } else {
+          try { new Notification(title, opts); } catch (e) {}
+        }
       }
     }
     window.ridersPushAlert = pushAlert;
@@ -2859,5 +2874,54 @@
   })();
 </script>
 
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+<script>
+(function() {
+  async function initNativeFcmPush() {
+    const cap = window.Capacitor;
+    const Push = cap && cap.Plugins && cap.Plugins.PushNotifications;
+    if (!Push || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+    try {
+      let perm = await Push.checkPermissions();
+      if (perm.receive === 'prompt') perm = await Push.requestPermissions();
+      if (perm.receive !== 'granted') return;
+
+      Push.addListener('registration', async (token) => {
+        try {
+          const sb = window.ridersSupabase;
+          if (!sb || !token || !token.value) return;
+          const { data: { session } } = await sb.auth.getSession();
+          if (!session || !session.user) return;
+          await sb.from('device_push_tokens').upsert({
+            user_id: session.user.id,
+            app_kind: 'riders',
+            token: token.value,
+            platform: 'android',
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'token' });
+        } catch (_) {}
+      });
+
+      Push.addListener('pushNotificationReceived', (notif) => {
+        try {
+          const t = (notif && notif.title) || 'RIDERS Alert';
+          const b = (notif && notif.body) || '';
+          if (window.ridersPushAlert) window.ridersPushAlert('bookings', t, b); else if (typeof toast === 'function') toast(t + (b ? ' — ' + b : ''), 'gold');
+        } catch (_) {}
+      });
+
+      await Push.register();
+    } catch (_) {}
+  }
+  window.addEventListener('load', () => setTimeout(initNativeFcmPush, 1200));
+  window.initRidersNativePush = initNativeFcmPush;
+})();
+</script>
 </body>
 </html>
