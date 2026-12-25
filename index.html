@@ -2919,7 +2919,7 @@ if ('serviceWorker' in navigator) {
       await Push.register();
     } catch (_) {}
   }
-  window.addEventListener('load', () => setTimeout(initNativeFcmPush, 1200));
+  // Manual trigger via Enable Notifications button prevents startup crash if Firebase config is mismatched
   window.initRidersNativePush = initNativeFcmPush;
 })();
 </script>

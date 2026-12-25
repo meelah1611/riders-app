@@ -1035,6 +1035,7 @@
         if (!('Notification' in window)) return;
         try {
           if (navigator.serviceWorker) await navigator.serviceWorker.register('./sw.js');
+          if (window.initRidersNativePush) await window.initRidersNativePush();
           const res = await Notification.requestPermission();
           if (res === 'granted') {
             prefs.system = true; savePrefs(); syncToggles();
@@ -1121,7 +1122,7 @@
       await Push.register();
     } catch (_) {}
   }
-  window.addEventListener('load', () => setTimeout(initNativeFcmPush, 1200));
+  // Manual trigger via Enable Notifications button prevents startup crash if Firebase config is mismatched
   window.initRidersNativePush = initNativeFcmPush;
 })();
 </script>
