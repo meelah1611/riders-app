@@ -972,7 +972,7 @@
         }
       }
       render();
-      setInterval(() => { if (state.adminUser) refreshAll(false); }, 10000);
+      setInterval(() => { if (state.adminUser && !document.hidden) refreshAll(false); }, 3000);
     })();
   </script>
 
@@ -1251,12 +1251,27 @@
           })
           .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, payload => {
             const bk = payload.new || {};
-            pushAdminAlert('bookings', 'New Booking Created', 'Booking #' + String(bk.id || '').slice(0, 6).toUpperCase());
+// Admin only gets alerts for new users & new bikes
             if (typeof refreshAll === 'function') refreshAll(false);
           })
           .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings' }, payload => {
             const bk = payload.new || {};
-            pushAdminAlert('bookings', 'Booking Updated', 'Status: ' + (bk.status || 'updated'));
+// Admin dashboard refreshes silently without booking alert
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'bookings' }, () => {
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, () => {
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'profiles' }, () => {
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'motorcycles' }, () => {
+            if (typeof refreshAll === 'function') refreshAll(false);
+          })
+          .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'motorcycles' }, () => {
             if (typeof refreshAll === 'function') refreshAll(false);
           })
           .subscribe();

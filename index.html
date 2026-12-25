@@ -1189,9 +1189,43 @@
       const myRenterBookings = _meRenter ? state.bookings.filter(bk => bk.renter_id === _meRenter) : [];
       const activeBk = myRenterBookings[0];
       const trackerEl = document.getElementById('renter-booking-tracker');
-      if (activeBk) {
-        const bike = state.bikes.find(b => b.id === activeBk.bikeId) || state.bikes[0];
-        const step = activeBk.status === 'pending' ? 1 : (activeBk.status === 'confirmed' ? 2 : (activeBk.status === 'active' ? 3 : 4));
+      if (activeBk && myRenterBookings.length > 0) {
+        const renderBkCard = (rb) => {
+          const bike = state.bikes.find(b => b.id === rb.bikeId) || state.bikes[0] || { title: 'Motorcycle', img: IMG.pcx };
+          const step = rb.status === 'pending' ? 1 : (['awaiting_payment', 'confirmed', 'agreement_pending'].includes(rb.status) ? 2 : (rb.status === 'active' ? 3 : (rb.status === 'completed' ? 4 : 1)));
+          const statusText = String(rb.status || 'pending').replace(/_/g, ' ');
+          return `
+            <div class="bg-surface border border-zinc-800 rounded-3xl p-4 space-y-3.5">
+              <div class="flex items-center gap-3">
+                <img src="${bike.img}" alt="${bike.title}" class="w-16 h-14 rounded-2xl object-cover shrink-0" />
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="font-bold text-white text-sm truncate">${bike.title}</div>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold capitalize shrink-0">${statusText}</span>
+                  </div>
+                  <div class="text-[11px] text-zinc-400 mt-0.5">${rb.dates} · <span class="font-mono text-zinc-500">${rb.code || ''}</span></div>
+                  <div class="text-xs font-bold text-gold-400 mt-0.5">${rb.dur} · ${fmt(rb.amount)}</div>
+                </div>
+              </div>
+              <div class="grid grid-cols-4 text-center pt-1">
+                ${['Booked', 'Confirmed', 'Ongoing', 'Completed'].map((lbl, idx) => `
+                  <div class="flex flex-col items-center gap-1 relative">
+                    ${idx < 3 ? `<span class="absolute top-2.5 left-1/2 w-full h-0.5 ${idx + 1 < step ? 'bg-gold-500' : 'bg-zinc-700'}"></span>` : ''}
+                    <span class="relative z-10 w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold ${idx + 1 <= step ? 'gold-gradient text-black' : 'bg-panel border border-zinc-600 text-zinc-500'}">${idx + 1 <= step ? '✓' : idx + 1}</span>
+                    <span class="text-[9px] font-semibold ${idx + 1 <= step ? 'text-gold-400' : 'text-zinc-500'}">${lbl}</span>
+                  </div>`).join('')}
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-open-chat="${rb.id}" class="flex-1 py-2 rounded-full bg-panel border border-zinc-700 text-white text-xs font-bold">Chat with Owner</button>
+                ${rb.status === 'awaiting_payment' ? `<button type="button" data-open-slip="${rb.id}" class="flex-1 py-2 rounded-full gold-gradient text-black text-xs font-extrabold">Upload Slip &amp; Pay</button>` : ''}
+                ${rb.payStatus === 'paid' ? `<button type="button" data-open-ag="${rb.id}" class="flex-1 py-2 rounded-full bg-panel border border-gold-500/50 text-gold-400 text-xs font-bold">Agreement</button>` : ''}
+                ${rb.status === 'active' ? `<button type="button" data-open-pass="${rb.id}" class="flex-1 py-2 rounded-full gold-gradient text-black text-xs font-extrabold">Bike QR</button>` : ''}
+              </div>
+            </div>`;
+        };
+        const extraCardsHtml = myRenterBookings.slice(1).map(renderBkCard).join('');
+        const bike = state.bikes.find(b => b.id === activeBk.bikeId) || state.bikes[0] || { title: 'Motorcycle', img: IMG.pcx };
+        const step = activeBk.status === 'pending' ? 1 : (['awaiting_payment', 'confirmed', 'agreement_pending'].includes(activeBk.status) ? 2 : (activeBk.status === 'active' ? 3 : (activeBk.status === 'completed' ? 4 : 1)));
         const thread = state.chats[activeBk.id] || [];
         trackerEl.innerHTML = `
           <div class="bg-surface border border-zinc-800 rounded-3xl p-4 space-y-4">
@@ -1200,7 +1234,7 @@
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2">
                   <div class="font-bold text-white text-sm truncate">${bike.title}</div>
-                  <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold capitalize">${activeBk.status}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold capitalize">${String(activeBk.status || 'pending').replace(/_/g, ' ')}</span>
                 </div>
                 <div class="text-xs text-zinc-400 mt-0.5">${activeBk.dates}</div>
                 <div class="text-xs font-bold text-gold-400 mt-0.5">${activeBk.dur} · ${fmt(activeBk.amount)}</div>
@@ -1267,6 +1301,7 @@
               </button>
             </form>
           </div>
+          ${extraCardsHtml ? `<div class="text-xs font-extrabold uppercase tracking-wider text-zinc-400 pt-2">All Other Bookings (${myRenterBookings.length - 1})</div><div class="space-y-3">${extraCardsHtml}</div>` : ''}
         `;
       }
 
@@ -1409,7 +1444,7 @@
         `;
       }).join('') || `<div class="bg-surface border border-zinc-800 rounded-2xl p-6 text-center text-xs text-zinc-400">No bookings in this tab.</div>`;
 
-      document.getElementById('ow-earn-breakdown').innerHTML = myBikes.map(b => `
+      document.getElementById('ow-earn-breakdown').innerHTML = myOwnerBikes.map(b => `
         <div class="p-4 flex items-center justify-between">
           <div>
             <div class="font-bold text-white text-sm">${b.title}</div>
@@ -2175,11 +2210,42 @@
         const bk = state.bookings.find(x => x.id === bkAct.dataset.bkId);
         if (bk) {
           const act = bkAct.dataset.bkAct;
-          if (act === 'accept') { bk.status = 'awaiting_payment'; toast('Accepted — bank details unlocked for renter', 'success'); }
-          else if (act === 'verify') { bk.status = 'agreement_pending'; bk.payStatus = 'paid'; toast('Payment confirmed! Contacts unlocked & Agreement ready.', 'success'); }
-          else if (act === 'complete') { bk.status = 'completed'; toast('Rental marked returned & completed', 'success'); }
-          else { bk.status = 'rejected'; toast('Request rejected', 'error'); }
+          const newStatus = act === 'accept' ? 'awaiting_payment'
+            : act === 'verify' ? 'agreement_pending'
+            : act === 'complete' ? 'completed'
+            : 'rejected';
+          const prevStatus = bk.status;
+          bk.status = newStatus;
+          if (act === 'verify') bk.payStatus = 'paid';
           saveState(); render();
+          const sbClient = window.ridersSupabase;
+          if (sbClient && /^[0-9a-f-]{32,36}$/i.test(String(bk.id || ''))) {
+            const upd = { status: newStatus };
+            if (act === 'verify') upd.payment_status = 'paid';
+            (async () => {
+              let { error } = await sbClient.from('bookings').update(upd).eq('id', bk.id);
+              if (error && String(error.message).toLowerCase().includes('payment_status')) {
+                const retry = await sbClient.from('bookings').update({ status: newStatus }).eq('id', bk.id);
+                error = retry.error;
+              }
+              if (error) {
+                bk.status = prevStatus;
+                saveState(); render();
+                toast('Status update failed: ' + error.message, 'err');
+                return;
+              }
+              toast(
+                act === 'accept' ? 'Accepted — bank details unlocked for renter'
+                  : act === 'verify' ? 'Payment confirmed! Contacts unlocked & Agreement ready.'
+                  : act === 'complete' ? 'Rental marked returned & completed'
+                  : 'Request rejected',
+                act === 'reject' ? 'error' : 'success'
+              );
+              if (typeof window.ridersSyncLiveData === 'function') window.ridersSyncLiveData();
+            })();
+          } else {
+            toast('Status updated to ' + newStatus, 'success');
+          }
         }
         return;
       }
@@ -2561,7 +2627,7 @@
                 dur: r.duration_label || 'Rental',
                 amount: Number(r.total_price || r.total || r.amount || 0),
                 status: r.status || 'pending',
-                pay: r.payment_method || 'transfer',
+                pay: r.payment_method || 'transfer', payStatus: r.payment_status || 'unpaid',
                 code: '#' + String(r.id || '').slice(0, 6).toUpperCase()
               };
             });
