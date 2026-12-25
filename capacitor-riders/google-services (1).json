@@ -1,0 +1,49 @@
+{
+  "project_info": {
+    "project_number": "615104269146",
+    "firebase_url": "https://munch-1611.firebaseio.com",
+    "project_id": "munch-1611",
+    "storage_bucket": "munch-1611.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:615104269146:android:26b9fd606109c526110163",
+        "android_client_info": {
+          "package_name": "mv.riders.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDF2V5wCgI1aez-eEA50gY4yx0OHuvb0JI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:615104269146:android:5aac549ee6ca9f1c110163",
+        "android_client_info": {
+          "package_name": "mv.riders.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDF2V5wCgI1aez-eEA50gY4yx0OHuvb0JI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
