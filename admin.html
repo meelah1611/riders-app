@@ -1089,26 +1089,48 @@
   async function initNativeFcmPush() {
     const cap = window.Capacitor;
     const Push = cap && cap.Plugins && cap.Plugins.PushNotifications;
-    if (!Push || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+    if (!Push || !cap.isNativePlatform || !cap.isNativePlatform()) {
+      return;
+    }
     try {
       let perm = await Push.checkPermissions();
       if (perm.receive === 'prompt') perm = await Push.requestPermissions();
-      if (perm.receive !== 'granted') return;
+      if (perm.receive !== 'granted') {
+        if (typeof toast === 'function') toast('Notification permission denied in Android settings.', 'err'); else alert('Notification permission denied in Android settings.');
+        return;
+      }
+
+      await Push.removeAllListeners();
 
       Push.addListener('registration', async (token) => {
         try {
           const sb = window.ridersAdminAuth;
-          if (!sb || !token || !token.value) return;
+          if (!sb) { if (typeof toast === 'function') toast('Supabase client not ready.', 'err'); else alert('Supabase client not ready.'); return; }
+          if (!token || !token.value) { if (typeof toast === 'function') toast('Empty FCM token returned.', 'err'); else alert('Empty FCM token returned.'); return; }
           const { data: { session } } = await sb.auth.getSession();
-          if (!session || !session.user) return;
-          await sb.from('device_push_tokens').upsert({
+          if (!session || !session.user) {
+            if (typeof toast === 'function') toast('Please sign in first, then tap Enable Notifications.', 'err'); else alert('Please sign in first, then tap Enable Notifications.');
+            return;
+          }
+          const { error } = await sb.from('device_push_tokens').upsert({
             user_id: session.user.id,
             app_kind: 'admin',
             token: token.value,
             platform: 'android',
             updated_at: new Date().toISOString()
           }, { onConflict: 'token' });
-        } catch (_) {}
+          if (error) {
+            if (typeof toast === 'function') toast('Token save error: ' + error.message, 'err'); else alert('Token save error: ' + error.message);
+          } else {
+            if (typeof toast === 'function') toast('Push notifications active on this phone!');
+          }
+        } catch (e) {
+          if (typeof toast === 'function') toast('Token error: ' + e.message, 'err'); else alert('Token error: ' + e.message);
+        }
+      });
+
+      Push.addListener('registrationError', (err) => {
+        if (typeof toast === 'function') toast('FCM registration error: ' + JSON.stringify(err), 'err'); else alert('FCM registration error: ' + JSON.stringify(err));
       });
 
       Push.addListener('pushNotificationReceived', (notif) => {
@@ -1120,9 +1142,10 @@
       });
 
       await Push.register();
-    } catch (_) {}
+    } catch (e) {
+      if (typeof toast === 'function') toast('Push setup failed: ' + e.message, 'err'); else alert('Push setup failed: ' + e.message);
+    }
   }
-  // Manual trigger via Enable Notifications button prevents startup crash if Firebase config is mismatched
   window.initRidersNativePush = initNativeFcmPush;
 })();
 </script>

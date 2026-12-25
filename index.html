@@ -2090,6 +2090,7 @@
     const SB_URL = 'https://fchgicwoccqyzmjewudb.supabase.co';
     const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZjaGdpY3dvY2NxeXptamV3dWRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3ODgzMzUsImV4cCI6MjExMzM2NDMzNX0.pz9_GTn1MwgexQdaUG1_3frpd2YeU6Dmy_mnyVDZ5Jo';
     const client = window.supabase.createClient(SB_URL, SB_KEY);
+    window.ridersSupabase = client;
     window.ridersAuth = client;
 
     let authTab = 'in';
@@ -2886,40 +2887,63 @@ if ('serviceWorker' in navigator) {
   async function initNativeFcmPush() {
     const cap = window.Capacitor;
     const Push = cap && cap.Plugins && cap.Plugins.PushNotifications;
-    if (!Push || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+    if (!Push || !cap.isNativePlatform || !cap.isNativePlatform()) {
+      return;
+    }
     try {
       let perm = await Push.checkPermissions();
       if (perm.receive === 'prompt') perm = await Push.requestPermissions();
-      if (perm.receive !== 'granted') return;
+      if (perm.receive !== 'granted') {
+        if (typeof toast === 'function') toast('Notification permission denied in Android settings.', 'err'); else alert('Notification permission denied in Android settings.');
+        return;
+      }
+
+      await Push.removeAllListeners();
 
       Push.addListener('registration', async (token) => {
         try {
           const sb = window.ridersSupabase;
-          if (!sb || !token || !token.value) return;
+          if (!sb) { if (typeof toast === 'function') toast('Supabase client not ready.', 'err'); else alert('Supabase client not ready.'); return; }
+          if (!token || !token.value) { if (typeof toast === 'function') toast('Empty FCM token returned.', 'err'); else alert('Empty FCM token returned.'); return; }
           const { data: { session } } = await sb.auth.getSession();
-          if (!session || !session.user) return;
-          await sb.from('device_push_tokens').upsert({
+          if (!session || !session.user) {
+            if (typeof toast === 'function') toast('Please sign in first, then tap Enable Notifications.', 'err'); else alert('Please sign in first, then tap Enable Notifications.');
+            return;
+          }
+          const { error } = await sb.from('device_push_tokens').upsert({
             user_id: session.user.id,
             app_kind: 'riders',
             token: token.value,
             platform: 'android',
             updated_at: new Date().toISOString()
           }, { onConflict: 'token' });
-        } catch (_) {}
+          if (error) {
+            if (typeof toast === 'function') toast('Token save error: ' + error.message, 'err'); else alert('Token save error: ' + error.message);
+          } else {
+            if (typeof toast === 'function') toast('Push notifications active on this phone!', 'gold');
+          }
+        } catch (e) {
+          if (typeof toast === 'function') toast('Token error: ' + e.message, 'err'); else alert('Token error: ' + e.message);
+        }
+      });
+
+      Push.addListener('registrationError', (err) => {
+        if (typeof toast === 'function') toast('FCM registration error: ' + JSON.stringify(err), 'err'); else alert('FCM registration error: ' + JSON.stringify(err));
       });
 
       Push.addListener('pushNotificationReceived', (notif) => {
         try {
           const t = (notif && notif.title) || 'RIDERS Alert';
           const b = (notif && notif.body) || '';
-          if (window.ridersPushAlert) window.ridersPushAlert('bookings', t, b); else if (typeof toast === 'function') toast(t + (b ? ' — ' + b : ''), 'gold');
+          if (typeof toast === 'function') toast(t + (b ? ' — ' + b : ''), 'gold');
         } catch (_) {}
       });
 
       await Push.register();
-    } catch (_) {}
+    } catch (e) {
+      if (typeof toast === 'function') toast('Push setup failed: ' + e.message, 'err'); else alert('Push setup failed: ' + e.message);
+    }
   }
-  // Manual trigger via Enable Notifications button prevents startup crash if Firebase config is mismatched
   window.initRidersNativePush = initNativeFcmPush;
 })();
 </script>
