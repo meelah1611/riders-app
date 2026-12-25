@@ -35,6 +35,8 @@
     }
     .gold-gradient { background: linear-gradient(135deg, #FACC15 0%, #F59E0B 100%); }
     .fade-in { animation: fadeIn 0.2s ease-out; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #09090B; }
@@ -48,48 +50,70 @@
   <!-- Toast Container -->
   <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-4 sm:px-0"></div>
 
-  <!-- Header -->
+  <!-- Header (Responsive 2-row on mobile to prevent overlap) -->
   <header class="sticky top-0 z-40 bg-obsidian/95 backdrop-blur-xl border-b border-zinc-800/90">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-xl gold-gradient flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/20">
-          <i data-lucide="shield-check" class="w-5 h-5 text-black"></i>
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 lg:gap-4">
+      <div class="flex items-center gap-2.5 min-w-0 shrink-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl gold-gradient flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/20">
+          <i data-lucide="shield-check" class="w-4 h-4 sm:w-5 sm:h-5 text-black"></i>
         </div>
         <div class="leading-tight min-w-0">
-          <div class="font-black tracking-wide text-white text-base sm:text-lg truncate">RIDERS <span class="text-gold-500">Admin</span></div>
-          <div class="text-[10px] text-zinc-400 uppercase tracking-widest hidden sm:block">Standalone Operations Portal</div>
+          <div class="font-black tracking-wide text-white text-sm sm:text-lg truncate">RIDERS <span class="text-gold-500">Admin</span></div>
+          <div class="text-[10px] text-zinc-400 uppercase tracking-widest hidden sm:block">Operations &amp; Verification Portal</div>
         </div>
       </div>
 
-      <nav class="flex items-center bg-surface border border-zinc-800 p-1 rounded-xl gap-1">
-        <button type="button" data-tab="owners" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+      <div class="flex items-center gap-1.5 shrink-0 lg:order-3">
+        <button type="button" id="reset-btn" class="p-2 rounded-xl bg-surface border border-zinc-800 hover:border-gold-500/50 text-zinc-300 hover:text-gold-400 transition" title="Refresh live data">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button type="button" id="adm-header-signout" class="hidden px-3 py-1.5 rounded-xl bg-red-500/10 border border-red-500/35 hover:bg-red-500/20 text-red-300 text-[11px] font-bold transition whitespace-nowrap">
+          Sign Out
+        </button>
+      </div>
+
+      <nav class="w-full lg:w-auto lg:order-2 flex items-center bg-surface border border-zinc-800 p-1 rounded-xl gap-1 overflow-x-auto no-scrollbar">
+        <button type="button" data-tab="riders" class="tab-btn whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+          <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+          <span>Riders</span>
+        </button>
+        <button type="button" data-tab="owners" class="tab-btn whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
           <i data-lucide="users" class="w-3.5 h-3.5"></i>
           <span>Owners</span>
         </button>
-        <button type="button" data-tab="verifications" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+        <button type="button" data-tab="verifications" class="tab-btn whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
           <i data-lucide="badge-check" class="w-3.5 h-3.5"></i>
           <span>Verifications</span>
           <span id="nav-pending-badge" class="px-1.5 py-0.5 rounded-full bg-gold-500 text-black text-[10px] font-black leading-none">0</span>
         </button>
-        <button type="button" data-tab="bookings" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+        <button type="button" data-tab="bookings" class="tab-btn whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
           <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
           <span>Bookings</span>
         </button>
-        <button type="button" data-tab="overview" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+        <button type="button" data-tab="overview" class="tab-btn whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
           <i data-lucide="line-chart" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline">Overview</span>
+          <span>Overview</span>
         </button>
       </nav>
-
-      <button type="button" id="reset-btn" class="p-2 rounded-xl bg-surface border border-zinc-800 hover:border-zinc-600 text-zinc-400 hover:text-white transition" title="Reset sample data">
-        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-      </button>
     </div>
   </header>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
     <!-- Top KPI Row -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="kpi-row"></section>
+
+        <!-- TAB: RIDERS DIRECTORY -->
+    <section id="panel-riders" class="hidden space-y-5 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">Registered Riders</h2>
+          <p class="text-xs text-zinc-400 mt-0.5">Every rider receives a unique UID. Tap <strong>Inspect &amp; Verify</strong> to open their full verification window and review uploaded documents.</p>
+        </div>
+        <input id="rider-search" type="text" placeholder="Search name, UID, phone..." class="bg-surface border border-zinc-800 focus:border-gold-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none min-w-[210px]" />
+      </div>
+      <div id="rider-filter-pills" class="flex flex-wrap gap-2"></div>
+      <div id="riders-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
 
     <!-- TAB 0: OWNERS DIRECTORY & SEPARATE OWNER PROFILES -->
     <section id="panel-owners" class="hidden space-y-5 fade-in">
@@ -141,21 +165,11 @@
 
     <!-- TAB 1: VERIFICATION REQUESTS -->
     <section id="panel-verifications" class="space-y-5 fade-in">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 class="text-xl sm:text-2xl font-extrabold text-white">Bike Verification Requests</h2>
-          <p class="text-xs text-zinc-400 mt-0.5">Review, approve, cancel verification requests, or suspend live bikes. Approved bikes remain linked to their permanent checkpoint QR page.</p>
-        </div>
-        <select id="verif-filter" class="bg-surface border border-zinc-800 rounded-xl px-3.5 py-2 text-xs font-semibold text-zinc-200 outline-none focus:border-gold-500 min-w-[160px]">
-          <option value="all">All Statuses</option>
-          <option value="pending">Pending Review</option>
-          <option value="approved">Approved Live</option>
-          <option value="cancelled">Cancelled / Rejected</option>
-          <option value="suspended">Suspended</option>
-        </select>
+      <div id="admin-org-directory"></div>
+      <div class="hidden">
+        <select id="verif-filter"><option value="all">All</option></select>
+        <div id="verif-list"></div>
       </div>
-
-      <div id="verif-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
     </section>
 
     <!-- TAB 2: ALL BOOKINGS -->
@@ -326,10 +340,10 @@
 
       document.querySelectorAll('.tab-btn').forEach(btn => {
         const active = btn.dataset.tab === currentTab;
-        btn.className = `tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${active ? 'gold-gradient text-black shadow' : 'text-zinc-400 hover:text-white'}`;
+        btn.className = `tab-btn whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${active ? 'gold-gradient text-black shadow' : 'text-zinc-400 hover:text-white'}`;
       });
 
-      ['owners', 'verifications', 'bookings', 'overview'].forEach(t => {
+      ['riders', 'owners', 'verifications', 'bookings', 'overview'].forEach(t => {
         document.getElementById(`panel-${t}`).classList.toggle('hidden', currentTab !== t);
       });
 
@@ -583,7 +597,7 @@
     document.getElementById('bk-filter').addEventListener('change', renderBookings);
     document.getElementById('bk-search').addEventListener('input', renderBookings);
     document.getElementById('chart-range').addEventListener('change', drawChart);
-    document.getElementById('reset-btn').addEventListener('click', () => { data = defaultData(); saveData(); render(); toast('Sample data reset', 'gold'); });
+    document.getElementById('reset-btn').addEventListener('click', () => { if (typeof window.adminRefreshAll === 'function') window.adminRefreshAll(); toast('Live data refreshed', 'gold'); });
 
     document.getElementById('cancel-form').addEventListener('submit', e => {
       e.preventDefault();
@@ -714,21 +728,16 @@
     }
 
     function ensureSignOutBtn(user) {
-      let btn = document.getElementById('adm-signout-chip');
-      if (!btn) {
-        btn = document.createElement('button');
-        btn.id = 'adm-signout-chip';
-        btn.type = 'button';
-        btn.style.cssText = 'position:fixed;bottom:14px;right:14px;z-index:70;background:rgba(18,18,22,0.95);border:1px solid #27272A;color:#FCA5A5;padding:7px 14px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,0.5);';
-        btn.textContent = 'Sign Out';
-        btn.onclick = async () => {
-          await client.auth.signOut();
-          document.getElementById('admin-auth-gate').classList.remove('hidden');
-          btn.style.display = 'none';
-        };
-        document.body.appendChild(btn);
-      }
-      btn.style.display = user ? 'inline-flex' : 'none';
+      const legacy = document.getElementById('adm-signout-chip');
+      if (legacy) legacy.remove();
+      const btn = document.getElementById('adm-header-signout');
+      if (!btn) return;
+      btn.onclick = async () => {
+        await client.auth.signOut();
+        document.getElementById('admin-auth-gate').classList.remove('hidden');
+        btn.classList.add('hidden');
+      };
+      btn.classList.toggle('hidden', !user);
     }
 
     window.ridersSyncAdminLive = syncAdminLive;
@@ -1114,13 +1123,83 @@
 </script>
 
 
+<!-- SEPARATE USER VERIFICATION WINDOW (MODAL) -->
+<div id="user-verif-modal" class="hidden fixed inset-0 z-[80] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-[#121216] border border-zinc-800 rounded-t-3xl sm:rounded-3xl w-full max-w-2xl max-h-[94vh] sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+    <div id="uvm-header" class="px-5 py-4 border-b border-zinc-800 flex items-start justify-between gap-3 shrink-0 bg-[#15161B]"></div>
+    <div id="uvm-body" class="flex-1 overflow-y-auto p-5 space-y-5"></div>
+    <div id="uvm-footer" class="px-5 py-3.5 border-t border-zinc-800 bg-[#15161B] flex flex-wrap gap-2 shrink-0"></div>
+  </div>
+</div>
+
+<!-- FULL-SIZE IMAGE LIGHTBOX -->
+<div id="kyc-lightbox" class="hidden fixed inset-0 z-[95] bg-black/95 flex flex-col items-center justify-center p-4 gap-4">
+  <div class="w-full max-w-3xl flex items-center justify-between">
+    <div id="kyc-lb-title" class="text-sm font-bold text-white truncate">Document Preview</div>
+    <div class="flex items-center gap-2">
+      <a id="kyc-lb-open" href="#" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-surface border border-zinc-700 text-xs font-bold text-gold-400 hover:border-gold-500">Open Original</a>
+      <button type="button" onclick="document.getElementById('kyc-lightbox').classList.add('hidden')" class="px-3 py-1.5 rounded-xl bg-surface border border-zinc-700 text-xs font-bold text-white">Close ✕</button>
+    </div>
+  </div>
+  <img id="kyc-lb-img" src="" alt="KYC Document" class="max-h-[78vh] max-w-full rounded-2xl border border-zinc-800 object-contain" />
+</div>
+
 <script>
   (function() {
     let activeOrgView = 'pending'; // 'verified' | 'pending' | 'unverified'
+    let activeRiderFilter = 'all'; // 'all' | 'verified' | 'pending' | 'unverified'
+    let riderSearchQuery = '';
     let rawProfiles = [];
     let rawBikes = [];
+    let activeModalUserId = null;
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+    function shortUid(u) {
+      const prefix = u?.active_mode === 'owner' ? 'OWN' : 'RID';
+      const core = String(u?.id || '').replace(/-/g, '').slice(0, 8).toUpperCase() || '00000000';
+      return prefix + '-' + core;
+    }
+
+    function bucketStatus(raw) {
+      const s = String(raw || 'pending').toLowerCase();
+      if (s === 'approved' || s === 'verified') return 'verified';
+      if (s === 'pending') return 'pending';
+      return 'unverified';
+    }
+
+    function statusBadge(raw) {
+      const b = bucketStatus(raw);
+      if (b === 'verified') return '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Verified</span>';
+      if (b === 'pending') return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-extrabold uppercase">Pending</span>';
+      return '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">' + esc(raw || 'Unverified') + '</span>';
+    }
+
+    function initialsOf(name) {
+      return String(name || 'U').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'U';
+    }
+
+    window.copyText = function(txt, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => {
+          if (typeof toast === 'function') toast((label || 'Copied') + ' copied', 'gold');
+        }).catch(() => prompt('Copy ' + (label || 'value') + ':', txt));
+      } else {
+        prompt('Copy ' + (label || 'value') + ':', txt);
+      }
+    };
+
+    window.openKycLightbox = function(title, url) {
+      document.getElementById('kyc-lb-title').textContent = title || 'Document Preview';
+      document.getElementById('kyc-lb-img').src = url;
+      document.getElementById('kyc-lb-open').href = url;
+      document.getElementById('kyc-lightbox').classList.remove('hidden');
+    };
+
+    window.closeUserVerifModal = function() {
+      activeModalUserId = null;
+      document.getElementById('user-verif-modal').classList.add('hidden');
+    };
 
     window.adminSetUserStatus = async function(userId, status) {
       if (!window.ridersAdminAuth) return;
@@ -1129,7 +1208,11 @@
         .update({ verification_status: status })
         .eq('id', userId);
       if (error) { alert('Update failed: ' + error.message); return; }
+      if (typeof toast === 'function') toast('User marked ' + status, 'gold');
       await refreshRaw();
+      if (activeModalUserId === userId) {
+        window.openUserVerifWindow(userId);
+      }
     };
 
     window.adminSetBikeStatus = async function(bikeId, status) {
@@ -1139,6 +1222,7 @@
         .update({ status: status })
         .eq('id', bikeId);
       if (error) { alert('Update failed: ' + error.message); return; }
+      if (typeof toast === 'function') toast('Bike marked ' + status, 'gold');
       await refreshRaw();
     };
 
@@ -1147,12 +1231,166 @@
       renderOrganizedPanel();
     };
 
+    window.setAdminRiderFilter = function(v) {
+      activeRiderFilter = v;
+      renderRidersPanel();
+    };
+
+    window.openUserVerifWindow = async function(userId) {
+      const u = rawProfiles.find(p => p.id === userId);
+      if (!u) return;
+      activeModalUserId = userId;
+      const modal = document.getElementById('user-verif-modal');
+      const header = document.getElementById('uvm-header');
+      const body = document.getElementById('uvm-body');
+      const footer = document.getElementById('uvm-footer');
+
+      const isOwner = u.active_mode === 'owner';
+      const uidBadge = shortUid(u);
+      const createdStr = u.created_at ? new Date(u.created_at).toLocaleString() : '—';
+      const updatedStr = u.updated_at ? new Date(u.updated_at).toLocaleString() : '—';
+
+      header.innerHTML =
+        '<div class="flex items-center gap-3 min-w-0">'
+        + '<div class="w-12 h-12 rounded-2xl gold-gradient flex items-center justify-center text-black font-black text-base shrink-0">' + esc(initialsOf(u.display_name)) + '</div>'
+        + '<div class="min-w-0">'
+        + '<div class="flex flex-wrap items-center gap-2">'
+        + '<h3 class="text-base sm:text-lg font-extrabold text-white truncate">' + esc(u.display_name || 'Unnamed User') + '</h3>'
+        + statusBadge(u.verification_status)
+        + '</div>'
+        + '<div class="text-[11px] text-zinc-400 mt-0.5 flex flex-wrap items-center gap-2">'
+        + '<span class="font-bold ' + (isOwner ? 'text-gold-400' : 'text-sky-400') + '">' + (isOwner ? 'BIKE OWNER' : 'RIDER / CUSTOMER') + '</span>'
+        + '<span>·</span><span class="font-mono text-zinc-300">' + esc(uidBadge) + '</span>'
+        + '</div></div></div>'
+        + '<button type="button" onclick="window.closeUserVerifModal()" class="w-8 h-8 rounded-full bg-panel border border-zinc-700 text-zinc-300 hover:text-white flex items-center justify-center shrink-0">✕</button>';
+
+      // Build user info rows (including any extra KYC / license columns dynamically)
+      const knownSkip = new Set(['id', 'display_name', 'phone', 'active_mode', 'role', 'verification_status', 'created_at', 'updated_at', 'id_card_path', 'license_path', 'selfie_path']);
+      const extraRows = Object.entries(u)
+        .filter(([k, v]) => !knownSkip.has(k) && v !== null && v !== undefined && String(v).trim() !== '')
+        .map(([k, v]) =>
+          '<div class="bg-panel border border-zinc-800 rounded-xl p-3">'
+          + '<div class="text-[10px] uppercase tracking-wider text-zinc-500">' + esc(k.replace(/_/g, ' ')) + '</div>'
+          + '<div class="text-xs font-semibold text-zinc-100 mt-1 break-words">' + esc(String(v)) + '</div>'
+          + '</div>'
+        ).join('');
+
+      body.innerHTML =
+        // UID Copy Box
+        '<div class="bg-panel border border-gold-500/30 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">'
+        + '<div class="min-w-0">'
+        + '<div class="text-[10px] uppercase tracking-wider text-gold-400 font-bold">Unique User ID (UID)</div>'
+        + '<div class="text-xs font-mono text-white mt-0.5 break-all">' + esc(u.id) + '</div>'
+        + '</div>'
+        + '<button type="button" onclick="window.copyText(\'' + esc(u.id) + '\', \'UID\')" class="px-3 py-1.5 rounded-xl bg-surface border border-zinc-700 hover:border-gold-500 text-xs font-bold text-gold-400 shrink-0">Copy UID</button>'
+        + '</div>'
+
+        // Core Info Grid
+        + '<div>'
+        + '<div class="text-xs font-extrabold uppercase tracking-wider text-zinc-300 mb-2">Account Information</div>'
+        + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">'
+        + '<div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-zinc-500">Full Name (ID)</div><div class="text-xs font-semibold text-white mt-1">' + esc(u.display_name || '—') + '</div></div>'
+        + '<div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-zinc-500">Phone</div><div class="text-xs font-semibold text-white mt-1">' + esc(u.phone || '—') + '</div></div>'
+        + '<div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-zinc-500">Role / Portal</div><div class="text-xs font-semibold text-white mt-1">' + (isOwner ? 'Bike Owner' : 'Rider / Customer') + '</div></div>'
+        + '<div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-zinc-500">Registered At</div><div class="text-xs font-semibold text-white mt-1">' + esc(createdStr) + '</div></div>'
+        + (u.updated_at ? '<div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-zinc-500">Last Updated</div><div class="text-xs font-semibold text-white mt-1">' + esc(updatedStr) + '</div></div>' : '')
+        + extraRows
+        + '</div></div>'
+
+        // Uploaded Files & Photos Section
+        + '<div>'
+        + '<div class="flex items-center justify-between mb-2">'
+        + '<div class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Uploaded Images &amp; Files</div>'
+        + '<span id="uvm-files-status" class="text-[10px] text-zinc-400">Loading private files…</span>'
+        + '</div>'
+        + '<div id="uvm-files-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">'
+        + '<div class="col-span-full bg-panel border border-zinc-800 rounded-2xl p-5 text-center text-xs text-zinc-400">Fetching signed URLs…</div>'
+        + '</div></div>';
+
+      // Sticky Action Footer
+      const curBucket = bucketStatus(u.verification_status);
+      footer.innerHTML =
+        '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'approved\')" class="flex-1 min-w-[110px] py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/50 hover:bg-emerald-500/30 text-emerald-300 text-xs font-extrabold transition">'
+        + (curBucket === 'verified' ? '✓ Verified' : 'Approve / Verify') + '</button>'
+        + '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'pending\')" class="px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 hover:bg-amber-500/25 text-amber-300 text-xs font-bold transition">Pending</button>'
+        + '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'rejected\')" class="px-3.5 py-2.5 rounded-xl bg-red-500/15 border border-red-500/40 hover:bg-red-500/25 text-red-300 text-xs font-bold transition">Reject</button>'
+        + '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'suspended\')" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 hover:border-red-500/40 text-zinc-200 text-xs font-bold transition">Suspend</button>';
+
+      modal.classList.remove('hidden');
+
+      // Load signed URLs for all uploaded KYC documents from private bucket 'kyc-docs'
+      const filesGrid = document.getElementById('uvm-files-grid');
+      const filesStatus = document.getElementById('uvm-files-status');
+      if (!window.ridersAdminAuth) return;
+
+      const labelFor = p => {
+        const low = p.toLowerCase();
+        if (low.includes('id_card')) return 'National ID Card';
+        if (low.includes('license')) return 'Driving License';
+        if (low.includes('selfie')) return 'Live Selfie';
+        return p.split('/').pop();
+      };
+
+      const candidatePaths = new Map();
+      if (u.id_card_path) candidatePaths.set(u.id_card_path, 'National ID Card');
+      if (u.license_path) candidatePaths.set(u.license_path, 'Driving License');
+      if (u.selfie_path) candidatePaths.set(u.selfie_path, 'Live Selfie');
+
+      let listErr = null;
+      try {
+        const { data: listed, error: lErr } = await window.ridersAdminAuth.storage.from('kyc-docs').list(u.id);
+        if (lErr) listErr = lErr.message;
+        else if (Array.isArray(listed)) {
+          listed.forEach(item => {
+            if (!item || !item.name || item.name === '.emptyFolderPlaceholder') return;
+            const fullPath = u.id + '/' + item.name;
+            if (!candidatePaths.has(fullPath)) candidatePaths.set(fullPath, labelFor(fullPath));
+          });
+        }
+      } catch (e) { listErr = e.message; }
+
+      if (activeModalUserId !== userId) return; // modal closed/switched
+
+      const paths = Array.from(candidatePaths.entries());
+      if (!paths.length) {
+        filesStatus.textContent = '0 files';
+        filesGrid.innerHTML =
+          '<div class="col-span-full bg-panel border border-dashed border-zinc-700 rounded-2xl p-6 text-center text-xs text-zinc-400">'
+          + 'No images or documents uploaded for this user yet.'
+          + (listErr ? '<div class="text-[10px] text-amber-400 mt-1">Storage note: ' + esc(listErr) + '</div>' : '')
+          + '</div>';
+        return;
+      }
+
+      const cards = await Promise.all(paths.map(async ([path, label]) => {
+        const { data: signed, error: sErr } = await window.ridersAdminAuth.storage.from('kyc-docs').createSignedUrl(path, 3600);
+        const url = signed?.signedUrl || '';
+        const isImg = /\.(jpg|jpeg|png|webp|gif|bmp|heic)$/i.test(path);
+        if (sErr || !url) {
+          return '<div class="bg-panel border border-red-500/30 rounded-2xl p-3 flex flex-col justify-between gap-2">'
+            + '<div class="text-xs font-bold text-white">' + esc(label) + '</div>'
+            + '<div class="text-[10px] text-red-300">' + esc(sErr?.message || 'Unable to sign URL') + '</div>'
+            + '</div>';
+        }
+        return '<div class="bg-panel border border-zinc-800 rounded-2xl overflow-hidden flex flex-col">'
+          + (isImg
+              ? '<button type="button" onclick="window.openKycLightbox(\'' + esc(label) + '\', \'' + esc(url) + '\')" class="w-full h-40 bg-black flex items-center justify-center overflow-hidden group cursor-pointer">'
+                + '<img src="' + esc(url) + '" alt="' + esc(label) + '" class="w-full h-full object-cover group-hover:scale-105 transition" />'
+                + '</button>'
+              : '<div class="w-full h-40 bg-black/60 flex flex-col items-center justify-center gap-1.5 text-zinc-300 text-xs font-semibold"><span>📄</span><span>' + esc(path.split('/').pop()) + '</span></div>')
+          + '<div class="p-2.5 flex items-center justify-between gap-2">'
+          + '<div class="text-[11px] font-bold text-white truncate">' + esc(label) + '</div>'
+          + '<a href="' + esc(url) + '" target="_blank" rel="noopener" class="text-[10px] font-bold text-gold-400 hover:underline shrink-0">Open</a>'
+          + '</div></div>';
+      }));
+
+      if (activeModalUserId !== userId) return;
+      filesStatus.textContent = paths.length + ' file' + (paths.length === 1 ? '' : 's') + ' found';
+      filesGrid.innerHTML = cards.join('');
+    };
+
     async function refreshRaw() {
       if (!window.ridersAdminAuth) return;
-      try {
-        const { data: { session } } = await window.ridersAdminAuth.auth.getSession();
-        window.__admDiagEmail = session?.user?.email || 'NOT SIGNED IN';
-      } catch (e) { window.__admDiagEmail = 'auth-err'; }
       const [pRes, bRes] = await Promise.all([
         window.ridersAdminAuth.from('profiles').select('*').order('created_at', { ascending: false }),
         window.ridersAdminAuth.from('motorcycles').select('*').order('created_at', { ascending: false })
@@ -1164,60 +1402,131 @@
       if (!pRes.error && Array.isArray(pRes.data)) rawProfiles = pRes.data;
       if (!bRes.error && Array.isArray(bRes.data)) rawBikes = bRes.data;
       if (typeof window.ridersSyncAdminLive === 'function') window.ridersSyncAdminLive();
+      renderRidersPanel();
       renderOrganizedPanel();
+      enhanceOwnersWithUid();
+    }
+    window.adminRefreshAll = refreshRaw;
+
+    function renderRidersPanel() {
+      const pillsEl = document.getElementById('rider-filter-pills');
+      const gridEl = document.getElementById('riders-grid');
+      if (!pillsEl || !gridEl) return;
+
+      const allRiders = rawProfiles.filter(p => p.role !== 'admin' && p.active_mode !== 'owner');
+      const counts = {
+        all: allRiders.length,
+        verified: allRiders.filter(u => bucketStatus(u.verification_status) === 'verified').length,
+        pending: allRiders.filter(u => bucketStatus(u.verification_status) === 'pending').length,
+        unverified: allRiders.filter(u => bucketStatus(u.verification_status) === 'unverified').length
+      };
+
+      const pill = (id, label, activeCls) => {
+        const on = activeRiderFilter === id;
+        return '<button type="button" onclick="window.setAdminRiderFilter(\'' + id + '\')" class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition ' + (on ? activeCls : 'bg-surface border-zinc-800 text-zinc-400 hover:text-white') + '">' + label + ' (' + counts[id] + ')</button>';
+      };
+      pillsEl.innerHTML =
+        pill('all', 'All Riders', 'bg-gold-500 border-gold-500 text-black')
+        + pill('pending', 'Pending', 'bg-amber-500 border-amber-500 text-black')
+        + pill('verified', 'Verified', 'bg-emerald-500 border-emerald-500 text-black')
+        + pill('unverified', 'Unverified', 'bg-red-500 border-red-500 text-white');
+
+      const q = riderSearchQuery.trim().toLowerCase();
+      const filtered = allRiders.filter(u => {
+        if (activeRiderFilter !== 'all' && bucketStatus(u.verification_status) !== activeRiderFilter) return false;
+        if (!q) return true;
+        return [u.display_name, u.phone, u.id, shortUid(u)].some(v => String(v || '').toLowerCase().includes(q));
+      });
+
+      if (!filtered.length) {
+        gridEl.innerHTML = '<div class="col-span-full bg-surface border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No riders match this filter.</div>';
+        return;
+      }
+
+      gridEl.innerHTML = filtered.map(u => {
+        const uidCode = shortUid(u);
+        const docCount = [u.id_card_path, u.license_path, u.selfie_path].filter(Boolean).length;
+        const joined = u.created_at ? new Date(u.created_at).toLocaleDateString() : '—';
+        return '<div class="bg-surface border border-zinc-800 hover:border-gold-500/40 rounded-2xl p-4 flex flex-col justify-between gap-3 transition">'
+          + '<div class="flex items-start justify-between gap-3">'
+          + '<div class="flex items-center gap-3 min-w-0">'
+          + '<div class="w-11 h-11 rounded-2xl bg-sky-500/15 border border-sky-500/35 flex items-center justify-center text-sky-300 font-black text-sm shrink-0">' + esc(initialsOf(u.display_name)) + '</div>'
+          + '<div class="min-w-0">'
+          + '<div class="font-extrabold text-white text-sm truncate">' + esc(u.display_name || 'Unnamed Rider') + '</div>'
+          + '<div class="text-[11px] text-zinc-400 truncate mt-0.5">' + esc(u.phone || 'No phone') + '</div>'
+          + '</div></div>'
+          + statusBadge(u.verification_status)
+          + '</div>'
+          + '<div class="flex items-center justify-between gap-2 bg-panel border border-zinc-800 rounded-xl px-3 py-2">'
+          + '<div class="min-w-0"><div class="text-[9px] uppercase tracking-wider text-zinc-500">UID</div><div class="text-[11px] font-mono text-zinc-200 truncate">' + esc(uidCode) + '</div></div>'
+          + '<button type="button" onclick="window.copyText(\'' + esc(u.id) + '\', \'UID\')" class="text-[10px] font-bold text-gold-400 hover:underline shrink-0">Copy</button>'
+          + '</div>'
+          + '<div class="flex items-center justify-between text-[11px] text-zinc-400">'
+          + '<span>Joined ' + esc(joined) + '</span>'
+          + '<span>' + (docCount ? docCount + '/3 KYC files' : 'Open to check files') + '</span>'
+          + '</div>'
+          + '<button type="button" onclick="window.openUserVerifWindow(\'' + esc(u.id) + '\')" class="w-full py-2.5 rounded-xl gold-gradient text-black font-extrabold text-xs hover:brightness-105 transition">Inspect &amp; Verify</button>'
+          + '</div>';
+      }).join('');
     }
 
-    function bucketStatus(raw) {
-      const s = String(raw || 'pending').toLowerCase();
-      if (s === 'approved' || s === 'verified') return 'verified';
-      if (s === 'pending') return 'pending';
-      return 'unverified'; // rejected / suspended / cancelled
+    function enhanceOwnersWithUid() {
+      const grid = document.getElementById('owners-grid');
+      if (!grid) return;
+      const owners = rawProfiles.filter(p => p.role !== 'admin' && p.active_mode === 'owner');
+      if (!owners.length) return;
+      // Inject Inspect & Verify button into each rendered owner card by matching name or id attribute
+      Array.from(grid.children).forEach(card => {
+        if (card.querySelector('.owner-verify-injected')) return;
+        const txt = card.textContent || '';
+        const match = owners.find(o => o.display_name && txt.includes(o.display_name));
+        if (!match) return;
+        const bar = document.createElement('div');
+        bar.className = 'owner-verify-injected mt-3 pt-3 border-t border-zinc-800 flex items-center justify-between gap-2';
+        bar.innerHTML =
+          '<span class="text-[10px] font-mono text-zinc-400">' + esc(shortUid(match)) + '</span>'
+          + '<button type="button" onclick="event.stopPropagation(); window.openUserVerifWindow(\'' + esc(match.id) + '\')" class="px-3 py-1.5 rounded-xl bg-panel border border-gold-500/40 text-gold-400 text-[11px] font-bold hover:bg-gold-500 hover:text-black transition">Inspect &amp; Verify</button>';
+        card.appendChild(bar);
+      });
     }
 
     function userCard(u, mode) {
       const isOwner = u.active_mode === 'owner';
       const badgeColor = isOwner ? '#FACC15' : '#38BDF8';
-      const kycTag = u.ai_verification_status ? ' · ' + esc(String(u.ai_verification_status).replace(/_/g, ' ')) : '';
-      return '<div style="background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:12px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
-        + '<div>'
-        + '<div style="font-weight:700;font-size:13px;color:#FAFAFA;">' + esc(u.display_name || 'Unnamed User')
-        + ' <span style="font-size:10px;font-weight:800;color:' + badgeColor + ';margin-left:6px;text-transform:uppercase;">' + (isOwner ? 'Owner' : 'Rider') + '</span></div>'
-        + '<div style="font-size:11px;color:#A1A1AA;margin-top:2px;">Phone: ' + esc(u.phone || '—') + ' · Status: ' + esc(u.verification_status || 'pending') + kycTag + '</div>'
+      const uidCode = shortUid(u);
+      return '<div class="bg-[#1A1A20] border border-zinc-800 rounded-2xl p-3.5 mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">'
+        + '<div class="min-w-0">'
+        + '<div class="flex flex-wrap items-center gap-2">'
+        + '<span class="font-bold text-sm text-white truncate">' + esc(u.display_name || 'Unnamed User') + '</span>'
+        + '<span style="font-size:10px;font-weight:800;color:' + badgeColor + ';text-transform:uppercase;">' + (isOwner ? 'Owner' : 'Rider') + '</span>'
+        + '<span class="text-[10px] font-mono text-zinc-400 bg-panel px-2 py-0.5 rounded-md border border-zinc-800">' + esc(uidCode) + '</span>'
         + '</div>'
-        + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
-        + (mode !== 'verified' ? '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'approved\')" style="background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.45);color:#86EFAC;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Approve</button>' : '')
-        + (mode !== 'unverified' ? '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'rejected\')" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.45);color:#FCA5A5;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Reject</button>' : '')
+        + '<div class="text-[11px] text-zinc-400 mt-1">Phone: ' + esc(u.phone || '—') + ' · Status: ' + esc(u.verification_status || 'pending') + '</div>'
+        + '</div>'
+        + '<div class="flex flex-wrap gap-1.5 shrink-0">'
+        + '<button type="button" onclick="window.openUserVerifWindow(\'' + esc(u.id) + '\')" class="px-3 py-1.5 rounded-xl bg-panel border border-gold-500/40 text-gold-400 text-[11px] font-bold hover:bg-gold-500 hover:text-black transition">Inspect</button>'
+        + (mode !== 'verified' ? '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'approved\')" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">Approve</button>' : '')
+        + (mode !== 'unverified' ? '<button type="button" onclick="window.adminSetUserStatus(\'' + esc(u.id) + '\', \'rejected\')" class="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-[11px] font-bold">Reject</button>' : '')
         + '</div></div>';
     }
 
     function bikeCard(b, mode) {
-      return '<div style="background:#1A1A20;border:1px solid #27272A;border-radius:12px;padding:12px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
-        + '<div>'
-        + '<div style="font-weight:700;font-size:13px;color:#FAFAFA;">' + esc(b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Motorcycle')
-        + ' <span style="font-size:10px;font-weight:800;color:#FACC15;margin-left:6px;">' + esc(b.plate_number || 'No plate') + '</span></div>'
-        + '<div style="font-size:11px;color:#A1A1AA;margin-top:2px;">' + esc(b.island || 'Malé') + ' · Status: ' + esc(b.status || 'pending') + '</div>'
+      return '<div class="bg-[#1A1A20] border border-zinc-800 rounded-2xl p-3.5 mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">'
+        + '<div class="min-w-0">'
+        + '<div class="font-bold text-sm text-white">' + esc(b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Motorcycle')
+        + ' <span class="text-[10px] font-extrabold text-gold-400 ml-1.5">' + esc(b.plate_number || 'No plate') + '</span></div>'
+        + '<div class="text-[11px] text-zinc-400 mt-0.5">' + esc(b.island || 'Malé') + ' · Status: ' + esc(b.status || 'pending') + '</div>'
         + '</div>'
-        + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
-        + (mode !== 'verified' ? '<button type="button" onclick="window.adminSetBikeStatus(\'' + esc(b.id) + '\', \'approved\')" style="background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.45);color:#86EFAC;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Approve</button>' : '')
-        + (mode !== 'unverified' ? '<button type="button" onclick="window.adminSetBikeStatus(\'' + esc(b.id) + '\', \'suspended\')" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.45);color:#FCA5A5;padding:6px 11px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;">Suspend</button>' : '')
+        + '<div class="flex flex-wrap gap-1.5 shrink-0">'
+        + (mode !== 'verified' ? '<button type="button" onclick="window.adminSetBikeStatus(\'' + esc(b.id) + '\', \'approved\')" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">Approve</button>' : '')
+        + (mode !== 'unverified' ? '<button type="button" onclick="window.adminSetBikeStatus(\'' + esc(b.id) + '\', \'suspended\')" class="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-[11px] font-bold">Suspend</button>' : '')
         + '</div></div>';
     }
 
     function renderOrganizedPanel() {
-      const host = document.getElementById('panel-verifications');
-      if (!host) return;
-      let sec = document.getElementById('admin-org-directory');
-      if (host.classList.contains('hidden')) {
-        if (sec) sec.style.display = 'none';
-        return;
-      }
-      if (!sec) {
-        sec = document.createElement('div');
-        sec.id = 'admin-org-directory';
-        sec.style.cssText = 'background:#121216;border:1px solid #27272A;border-radius:18px;padding:16px;margin-bottom:16px;color:#FAFAFA;';
-        host.prepend(sec);
-      }
-      sec.style.display = 'block';
+      const sec = document.getElementById('admin-org-directory');
+      if (!sec) return;
+      sec.className = 'bg-[#121216] border border-zinc-800 rounded-2xl p-4 sm:p-5 text-zinc-100';
 
       const nonAdmins = rawProfiles.filter(p => p.role !== 'admin');
       const counts = {
@@ -1230,38 +1539,38 @@
       const riders = nonAdmins.filter(u => u.active_mode !== 'owner' && bucketStatus(u.verification_status) === activeOrgView);
       const bikes = rawBikes.filter(b => bucketStatus(b.status) === activeOrgView);
 
-      const tabBtn = (id, label, color) => {
+      const tabBtn = (id, label, activeStyle) => {
         const on = activeOrgView === id;
-        return '<button type="button" onclick="window.setAdminOrgView(\'' + id + '\')" style="flex:1;padding:9px 8px;border-radius:11px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ' + (on ? color : '#27272A') + ';background:' + (on ? color : '#1A1A20') + ';color:' + (on ? '#09090B' : '#A1A1AA') + ';">'
+        return '<button type="button" onclick="window.setAdminOrgView(\'' + id + '\')" class="flex-1 py-2.5 px-2 rounded-xl text-xs font-extrabold border transition ' + (on ? activeStyle : 'bg-[#1A1A20] border-zinc-800 text-zinc-400 hover:text-white') + '">'
           + label + ' (' + counts[id] + ')</button>';
       };
 
       const sectionHtml = (title, items, renderer, emptyMsg) =>
-        '<div style="margin-top:14px;">'
-        + '<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#D4D4D8;margin-bottom:4px;">' + title + ' (' + items.length + ')</div>'
-        + (items.length ? items.map(renderer).join('') : '<div style="font-size:12px;color:#71717A;padding:6px 0;">' + emptyMsg + '</div>')
+        '<div class="mt-4">'
+        + '<div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-300 mb-1">' + title + ' (' + items.length + ')</div>'
+        + (items.length ? items.map(renderer).join('') : '<div class="text-xs text-zinc-500 py-2">' + emptyMsg + '</div>')
         + '</div>';
 
       sec.innerHTML =
-        '<div style="font-size:17px;font-weight:800;margin-bottom:2px;">Organized Verification Directory</div>'
-        + '<div style="font-size:12px;color:#A1A1AA;margin-bottom:12px;">Separate views for Verified, Pending, and Unverified Owners, Riders &amp; Bikes.</div>'
-        + (window.__adminFetchErr ? '<div style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.45);color:#FCA5A5;border-radius:10px;padding:8px 11px;font-size:11px;margin-bottom:10px;">' + esc(window.__adminFetchErr) + '</div>' : '')
-        + '<div style="display:flex;gap:8px;margin-bottom:6px;">'
-        + tabBtn('verified', 'Verified', '#22C55E')
-        + tabBtn('pending', 'Pending', '#FACC15')
-        + tabBtn('unverified', 'Unverified', '#EF4444')
+        '<div class="text-lg sm:text-xl font-extrabold text-white">Verification Center</div>'
+        + '<div class="text-xs text-zinc-400 mt-0.5 mb-4">Organized views for Verified, Pending, and Unverified Owners, Riders &amp; Bikes. Tap <strong>Inspect</strong> on any user to open their full verification window.</div>'
+        + (window.__adminFetchErr ? '<div class="bg-red-500/10 border border-red-500/40 text-red-300 rounded-xl px-3 py-2 text-xs mb-3">' + esc(window.__adminFetchErr) + '</div>' : '')
+        + '<div class="flex gap-2 mb-2">'
+        + tabBtn('verified', 'Verified', 'bg-emerald-500 border-emerald-500 text-black')
+        + tabBtn('pending', 'Pending', 'bg-gold-500 border-gold-500 text-black')
+        + tabBtn('unverified', 'Unverified', 'bg-red-500 border-red-500 text-white')
         + '</div>'
         + sectionHtml('Owners', owners, u => userCard(u, activeOrgView), 'No owners in this tab.')
         + sectionHtml('Riders', riders, u => userCard(u, activeOrgView), 'No riders in this tab.')
-        + sectionHtml('Bikes', bikes, b => bikeCard(b, activeOrgView), 'No bikes in this tab.')
-        + '<div id="adm-diag-line" style="margin-top:12px;padding-top:10px;border-top:1px dashed #27272A;font-size:10px;color:#71717A;font-family:monospace;">'
-        + 'Ref: fchgicwoccqyzmjewudb · User: ' + esc(window.__admDiagEmail || 'checking…')
-        + ' · Raw profiles: ' + rawProfiles.length + ' · Raw bikes: ' + rawBikes.length
-        + '</div>';
+        + sectionHtml('Bikes', bikes, b => bikeCard(b, activeOrgView), 'No bikes in this tab.');
 
-      // Update KPI card
-      const kpiCards = document.querySelectorAll('.text-2xl.font-black.text-gold-500');
-      kpiCards.forEach(el => {
+      // Sync Pending badge & KPI
+      const badge = document.getElementById('nav-pending-badge');
+      if (badge) {
+        badge.textContent = String(counts.pending);
+        badge.classList.toggle('hidden', counts.pending === 0);
+      }
+      document.querySelectorAll('.text-2xl.font-black.text-gold-500').forEach(el => {
         if ((el.parentElement?.textContent || '').toUpperCase().includes('PENDING VERIFICATIONS')) {
           el.textContent = String(counts.pending);
         }
@@ -1269,8 +1578,16 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      const rSearch = document.getElementById('rider-search');
+      if (rSearch) rSearch.addEventListener('input', e => { riderSearchQuery = e.target.value; renderRidersPanel(); });
+      document.getElementById('user-verif-modal').addEventListener('click', e => {
+        if (e.target.id === 'user-verif-modal') window.closeUserVerifModal();
+      });
+      document.getElementById('kyc-lightbox').addEventListener('click', e => {
+        if (e.target.id === 'kyc-lightbox') e.target.classList.add('hidden');
+      });
+      document.addEventListener('click', () => setTimeout(() => { renderRidersPanel(); renderOrganizedPanel(); enhanceOwnersWithUid(); }, 60));
       setTimeout(refreshRaw, 350);
-      document.addEventListener('click', () => setTimeout(renderOrganizedPanel, 60));
       setInterval(refreshRaw, 8000);
     });
   })();
