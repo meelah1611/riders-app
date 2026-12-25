@@ -972,12 +972,38 @@
         fireSystemNotification(cat, title, body);
       }
 
+      function isNativeCap() {
+        return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications);
+      }
+
       function renderPermBadge() {
         const badge = document.getElementById('an-perm-badge');
         const btn = document.getElementById('an-enable-btn');
         if (!badge) return;
+        if (isNativeCap()) {
+          if (btn) btn.disabled = false;
+          window.Capacitor.Plugins.PushNotifications.checkPermissions().then(p => {
+            if (p && p.receive === 'granted') {
+              badge.textContent = '● Native Android Push enabled';
+              badge.className = 'text-[11px] font-semibold text-emerald-400 mt-0.5';
+              if (btn) btn.textContent = 'Re-register Device Token';
+            } else if (p && p.receive === 'denied') {
+              badge.textContent = 'Blocked in Android Settings → Apps → RIDERS Admin';
+              badge.className = 'text-[11px] font-semibold text-red-400 mt-0.5';
+              if (btn) btn.textContent = 'Enable Notifications';
+            } else {
+              badge.textContent = 'Android APK ready — tap Enable Notifications';
+              badge.className = 'text-[11px] font-semibold text-gold-300 mt-0.5';
+              if (btn) btn.textContent = 'Enable Notifications';
+            }
+          }).catch(() => {
+            badge.textContent = 'Android APK ready — tap Enable Notifications';
+            badge.className = 'text-[11px] font-semibold text-gold-300 mt-0.5';
+          });
+          return;
+        }
         if (!('Notification' in window)) {
-          badge.textContent = 'System notifications not supported on this browser';
+          badge.textContent = 'Open in Chrome or install the APK for OS push';
           badge.className = 'text-[11px] font-semibold text-amber-400 mt-0.5';
           if (btn) btn.disabled = true;
           return;
@@ -1032,10 +1058,14 @@
         feed = []; saveFeed(); renderFeed();
       };
       window.enableAdminSysNotifications = async function() {
+        if (isNativeCap()) {
+          if (window.initRidersNativePush) await window.initRidersNativePush();
+          setTimeout(renderPermBadge, 800);
+          return;
+        }
         if (!('Notification' in window)) return;
         try {
           if (navigator.serviceWorker) await navigator.serviceWorker.register('./sw.js');
-          if (window.initRidersNativePush) await window.initRidersNativePush();
           const res = await Notification.requestPermission();
           if (res === 'granted') {
             prefs.system = true; savePrefs(); syncToggles();
@@ -1044,8 +1074,16 @@
         } catch (e) {}
         renderPermBadge();
       };
-      window.sendAdminTestNotification = function() {
-        pushAdminAlert('bookings', 'RIDERS Admin Test', 'System notification is working!');
+      window.sendAdminTestNotification = async function() {
+        pushAdminAlert('bookings', 'RIDERS Admin Test', 'In-app test triggered.');
+        if (window.ridersAdminAuth) {
+          try {
+            const { error } = await window.ridersAdminAuth.functions.invoke('send-push', {
+              body: { title: 'RIDERS Admin Test', body: 'Closed-app phone push is working!', app_kind: 'admin' }
+            });
+            if (error && typeof toast === 'function') toast('Push test note: ' + error.message, 'err');
+          } catch (_) {}
+        }
       };
 
       document.getElementById('admin-notif-modal').addEventListener('click', e => {

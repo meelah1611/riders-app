@@ -2764,7 +2764,20 @@
         document.body.appendChild(m);
         document.getElementById('rn-close').onclick = () => m.style.display = 'none';
         document.getElementById('rn-clear').onclick = () => { feed = []; saveFeed(feed); renderFeed(); };
-        document.getElementById('rn-test').onclick = () => pushAlert('bookings', 'RIDERS Test Alert', 'Real-time notifications are working!');
+        document.getElementById('rn-test').onclick = async () => {
+          pushAlert('bookings', 'RIDERS Test Alert', 'In-app alert working!');
+          if (window.initRidersNativePush) await window.initRidersNativePush();
+          if (window.ridersSupabase) {
+            try {
+              const { data: { session } } = await window.ridersSupabase.auth.getSession();
+              if (session?.user) {
+                await window.ridersSupabase.functions.invoke('send-push', {
+                  body: { title: 'RIDERS Test Push', body: 'Phone push is working!', app_kind: 'riders', user_id: session.user.id }
+                });
+              }
+            } catch (_) {}
+          }
+        };
         m.querySelectorAll('[data-rn-pref]').forEach(cb => {
           cb.onchange = async () => {
             const k = cb.dataset.rnPref;
