@@ -28,6 +28,12 @@ jobs:
         run: |
           npm install
           npx cap add android
+          if [ -f google-services.json ]; then
+            cp google-services.json android/app/google-services.json
+            echo "Copied google-services.json for RIDERS app (FCM enabled)"
+          else
+            echo "No google-services.json found in capacitor-riders/ (building without FCM)"
+          fi
           npx cap sync android
           cd android
           chmod +x gradlew
@@ -39,6 +45,12 @@ jobs:
         run: |
           npm install
           npx cap add android
+          if [ -f google-services.json ]; then
+            cp google-services.json android/app/google-services.json
+            echo "Copied google-services.json for RIDERS Admin (FCM enabled)"
+          else
+            echo "No google-services.json found in capacitor-admin/ (building without FCM)"
+          fi
           npx cap sync android
           cd android
           chmod +x gradlew
