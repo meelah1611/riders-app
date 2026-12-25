@@ -404,6 +404,66 @@
       await refreshAll(false);
     }
 
+    let pendingDeleteUserId = null;
+
+    function openDeleteUserModal(userId) {
+      const u = state.profiles.find(p => p.id === userId);
+      if (!u) return;
+      if (u.role === 'admin' || u.id === state.adminUser?.id) {
+        toast('Admin accounts cannot be deleted here.', 'err');
+        return;
+      }
+      pendingDeleteUserId = userId;
+      const isOwner = u.active_mode === 'owner';
+      const errEl = document.getElementById('del-user-error');
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+      const btn = document.getElementById('del-user-confirm-btn');
+      btn.disabled = false;
+      btn.textContent = 'Delete Permanently';
+      document.getElementById('del-user-summary').innerHTML = `
+        <div class="flex items-center justify-between gap-2"><span class="font-bold text-white truncate">${esc(u.display_name || 'Unnamed User')}</span><span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${isOwner ? 'bg-gold-500/15 text-gold-400' : 'bg-sky-500/15 text-sky-400'}">${isOwner ? 'Bike Owner' : 'Rider'}</span></div>
+        <div class="text-zinc-400">${esc(u.phone || 'No phone')}</div>
+        <div class="font-mono text-[11px] text-zinc-300">${esc(shortUid(u))}</div>`;
+      document.getElementById('del-user-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeDeleteUserModal() {
+      pendingDeleteUserId = null;
+      document.getElementById('del-user-modal').classList.add('hidden');
+    }
+
+    async function executeDeleteUser() {
+      if (!pendingDeleteUserId) return;
+      const targetId = pendingDeleteUserId;
+      const btn = document.getElementById('del-user-confirm-btn');
+      const errEl = document.getElementById('del-user-error');
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Deleting…';
+      try {
+        const { error } = await sb.rpc('admin_delete_user', { target_user_id: targetId });
+        if (error) {
+          errEl.textContent = error.message + (String(error.message).toLowerCase().includes('admin_delete_user') ? ' — Run the admin_delete_user SQL function in Supabase (Riders app) first.' : '');
+          errEl.classList.remove('hidden');
+          toast('Delete failed: ' + error.message, 'err');
+          return;
+        }
+        closeDeleteUserModal();
+        if (state.modalUserId === targetId) closeVerifModal();
+        toast('User permanently deleted');
+        await refreshAll(false);
+      } catch (e) {
+        errEl.textContent = e?.message || 'Unexpected error while deleting user.';
+        errEl.classList.remove('hidden');
+        toast('Delete failed', 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Delete Permanently';
+      }
+    }
+
     function openLightbox(title, url) {
       document.getElementById('lb-title').textContent = title || 'Document Preview';
       document.getElementById('lb-img').src = url;
@@ -473,7 +533,8 @@
         <button type="button" onclick="setUserStatus('${esc(u.id)}','approved')" class="flex-1 min-w-[110px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">${bucket(u.verification_status) === 'verified' ? '✓ Verified' : 'Approve / Verify'}</button>
         <button type="button" onclick="setUserStatus('${esc(u.id)}','pending')" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold">Pending</button>
         <button type="button" onclick="setUserStatus('${esc(u.id)}','rejected')" class="px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold">Reject</button>
-        <button type="button" onclick="setUserStatus('${esc(u.id)}','suspended')" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold">Suspend</button>`;
+        <button type="button" onclick="setUserStatus('${esc(u.id)}','suspended')" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold">Suspend</button>
+        <button type="button" onclick="openDeleteUserModal('${esc(u.id)}')" class="px-3.5 py-2.5 rounded-xl bg-red-950/70 border border-red-500/45 hover:bg-red-600 text-red-300 hover:text-white text-xs font-bold transition" title="Delete User">Delete</button>`;
 
       document.getElementById('uvm-modal').classList.remove('hidden');
 
@@ -780,7 +841,10 @@
                   <button type="button" onclick="copyText('${esc(u.id)}','UID')" class="text-gold-400 font-bold hover:underline">Copy UID</button>
                 </div>
                 <div class="flex items-center justify-between text-[11px] text-zinc-400"><span>Joined ${esc(fmtDate(u.created_at))}</span><span>${docs ? docs + '/3 KYC files' : 'Open to check files'}</span></div>
-                <button type="button" onclick="openVerifModal('${esc(u.id)}')" class="w-full py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black font-extrabold text-xs transition">Inspect &amp; Verify</button>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="openVerifModal('${esc(u.id)}')" class="flex-1 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black font-extrabold text-xs transition">Inspect &amp; Verify</button>
+                  <button type="button" onclick="openDeleteUserModal('${esc(u.id)}')" class="px-3 py-2.5 rounded-xl bg-panel border border-red-500/35 hover:bg-red-600 text-red-400 hover:text-white transition flex items-center justify-center shrink-0" title="Delete ${mode === 'owner' ? 'Owner' : 'Rider'}"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
               </div>`;
             }).join('') : `<div class="col-span-full bg-card border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No ${mode === 'owner' ? 'owners' : 'riders'} match this filter.</div>`}
           </div>
@@ -836,6 +900,7 @@
     // Modal backdrop close
     document.getElementById('uvm-modal').addEventListener('click', e => { if (e.target.id === 'uvm-modal') closeVerifModal(); });
     document.getElementById('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') e.target.classList.add('hidden'); });
+    document.getElementById('del-user-modal').addEventListener('click', e => { if (e.target.id === 'del-user-modal') closeDeleteUserModal(); });
 
     // Restore existing session strictly checking admin role
     (async () => {
@@ -856,6 +921,30 @@
       setInterval(() => { if (state.adminUser) refreshAll(false); }, 10000);
     })();
   </script>
+
+
+  <!-- DELETE USER CONFIRMATION MODAL -->
+  <div id="del-user-modal" class="hidden fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-card border border-red-500/40 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="p-5 space-y-3">
+        <div class="flex items-start gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-red-500/15 border border-red-500/35 text-red-400 flex items-center justify-center shrink-0">
+            <i data-lucide="trash-2" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-base font-extrabold text-white">Delete User Account?</h3>
+            <p class="text-xs text-zinc-400 mt-0.5">This permanently removes the user, their login account, push tokens, messages, bookings, and any bikes they own.</p>
+          </div>
+        </div>
+        <div id="del-user-summary" class="bg-panel border border-zinc-800 rounded-2xl p-3.5 text-xs space-y-1"></div>
+        <div id="del-user-error" class="hidden bg-red-500/10 border border-red-500/35 text-red-300 text-xs rounded-xl px-3 py-2"></div>
+      </div>
+      <div class="p-4 pt-0 flex items-center gap-2.5">
+        <button type="button" onclick="closeDeleteUserModal()" class="flex-1 py-2.5 rounded-xl bg-panel border border-zinc-700 hover:bg-zinc-800 text-zinc-200 text-xs font-bold transition">Cancel</button>
+        <button type="button" id="del-user-confirm-btn" onclick="executeDeleteUser()" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold transition">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ADMIN SYSTEM NOTIFICATIONS MODAL -->
   <div id="admin-notif-modal" class="hidden fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
