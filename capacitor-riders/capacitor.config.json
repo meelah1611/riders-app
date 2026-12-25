@@ -3,6 +3,15 @@
   "appName": "RIDERS",
   "webDir": "www",
   "backgroundColor": "#09090B",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  },
   "server": {
     "url": "https://meelah1611.github.io/riders-app/",
     "cleartext": false,
