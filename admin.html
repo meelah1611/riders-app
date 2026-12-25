@@ -547,9 +547,12 @@
           <div class="space-y-2">
             ${userOwnedBikes(u.id).length ? userOwnedBikes(u.id).map(b => `
               <div class="bg-panel border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="font-bold text-white text-xs truncate">${esc(b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter')}</div>
-                  <div class="text-[11px] text-zinc-400 truncate">${esc(b.plate_number || b.plate || 'No plate')} · ${esc(b.island || 'Malé')} · MVR ${Number(b.daily_price || b.daily || 0).toLocaleString()}/day</div>
+                <div class="flex items-center gap-2.5 min-w-0">
+                  ${b.image_url ? `<img src="${esc(b.image_url)}" alt="${esc(b.title || 'Bike')}" class="w-11 h-11 rounded-lg object-cover border border-zinc-700 shrink-0 cursor-pointer" onclick="openLightbox('${esc(b.title || 'Bike Photo')}','${esc(b.image_url)}')" />` : `<div class="w-11 h-11 rounded-lg bg-card border border-zinc-800 flex items-center justify-center text-zinc-500 shrink-0"><i data-lucide="bike" class="w-4 h-4"></i></div>`}
+                  <div class="min-w-0">
+                    <div class="font-bold text-white text-xs truncate">${esc(b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter')}</div>
+                    <div class="text-[11px] text-zinc-400 truncate">${esc(b.plate_number || b.plate || 'No plate')} · ${esc(b.island || 'Malé')} · MVR ${Number(b.daily_price || b.daily || 0).toLocaleString()}/day</div>
+                  </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   ${statusPill(b.status)}

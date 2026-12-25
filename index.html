@@ -894,10 +894,14 @@
         <h3 class="text-lg font-extrabold text-white">Add Bike Listing</h3>
       </div>
 
-      <div class="border-2 border-dashed border-zinc-700 rounded-2xl p-6 text-center bg-surface/50">
-        <i data-lucide="camera" class="w-7 h-7 text-zinc-400 mx-auto"></i>
-        <div class="text-xs font-bold text-white mt-2">Add Photos</div>
-        <div class="text-[10px] text-zinc-500">(Max 10 photos · showroom preview auto-attaches)</div>
+      <div class="space-y-2.5">
+        <label for="ab-photos" class="block border-2 border-dashed border-zinc-700 hover:border-gold-500/70 rounded-2xl p-5 text-center bg-surface/50 cursor-pointer transition">
+          <input id="ab-photos" type="file" accept="image/*" multiple class="hidden" />
+          <i data-lucide="camera" class="w-7 h-7 text-gold-400 mx-auto"></i>
+          <div class="text-xs font-bold text-white mt-2">Tap to Add Bike Photos</div>
+          <div id="ab-photos-count" class="text-[10px] text-zinc-400 mt-0.5">Select up to 10 photos (camera or gallery)</div>
+        </label>
+        <div id="ab-photos-preview" class="hidden grid grid-cols-4 gap-2"></div>
       </div>
 
       <div class="space-y-3">
@@ -1729,6 +1733,66 @@
       toast('Booking confirmed!', 'success');
     });
 
+    let abSelectedFiles = [];
+    function renderAbPhotoPreview() {
+      const grid = document.getElementById('ab-photos-preview');
+      const countEl = document.getElementById('ab-photos-count');
+      if (!grid || !countEl) return;
+      countEl.textContent = abSelectedFiles.length
+        ? `${abSelectedFiles.length}/10 photo${abSelectedFiles.length === 1 ? '' : 's'} selected (tap to add more)`
+        : 'Select up to 10 photos (camera or gallery)';
+      if (!abSelectedFiles.length) {
+        grid.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+      grid.classList.remove('hidden');
+      grid.innerHTML = abSelectedFiles.map((item, idx) => `
+        <div class="relative aspect-square rounded-xl overflow-hidden border border-zinc-700 bg-black">
+          <img src="${item.preview}" alt="Bike photo ${idx + 1}" class="w-full h-full object-cover" />
+          <button type="button" onclick="removeAbPhoto(${idx})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white text-[10px] font-bold flex items-center justify-center">✕</button>
+          ${idx === 0 ? '<span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-gold-500 text-black text-[8px] font-extrabold">MAIN</span>' : ''}
+        </div>`).join('');
+    }
+    window.removeAbPhoto = function(idx) {
+      if (abSelectedFiles[idx]?.preview) URL.revokeObjectURL(abSelectedFiles[idx].preview);
+      abSelectedFiles.splice(idx, 1);
+      renderAbPhotoPreview();
+    };
+    const abPhotosInput = document.getElementById('ab-photos');
+    if (abPhotosInput) {
+      abPhotosInput.addEventListener('change', e => {
+        const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/'));
+        for (const f of files) {
+          if (abSelectedFiles.length >= 10) break;
+          abSelectedFiles.push({ file: f, preview: URL.createObjectURL(f) });
+        }
+        e.target.value = '';
+        renderAbPhotoPreview();
+      });
+    }
+    async function compressBikeImage(file, maxW = 1200, quality = 0.8) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const scale = Math.min(1, maxW / (img.width || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(blob => {
+            if (!blob) return reject(new Error('Image compression failed'));
+            resolve({ blob, dataUrl: canvas.toDataURL('image/jpeg', 0.72) });
+          }, 'image/jpeg', quality);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Invalid image file')); };
+        img.src = url;
+      });
+    }
+
     document.getElementById('add-bike-form').addEventListener('submit', async e => {
       e.preventDefault();
       const sbClient = window.ridersSupabase;
@@ -1736,6 +1800,7 @@
       const title = document.getElementById('ab-title').value.trim();
       const ccVal = document.getElementById('ab-cc').value;
       const island = document.getElementById('ab-island').value;
+      const customDesc = (document.getElementById('ab-desc')?.value || '').trim();
       const hourly = Number(document.getElementById('ab-hourly').value || 60);
       const half = Number(document.getElementById('ab-half').value || 150);
       const daily = Number(document.getElementById('ab-daily').value || 250);
@@ -1753,36 +1818,71 @@
         if (typeof window.openRidersAuth === 'function') window.openRidersAuth('owner');
         return;
       }
-      const ownerName = window.ridersCurrentUser?.display_name || session.user.email?.split('@')[0] || 'Verified Owner';
-      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting…'; }
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = abSelectedFiles.length ? 'Uploading photos…' : 'Submitting…'; }
       try {
-        const { error } = await sbClient.from('motorcycles').insert({
+        let primaryImageUrl = null;
+        if (abSelectedFiles.length) {
+          const uploadedUrls = [];
+          const stamp = Date.now();
+          let fallbackDataUrl = null;
+          for (let i = 0; i < abSelectedFiles.length; i++) {
+            try {
+              const { blob, dataUrl } = await compressBikeImage(abSelectedFiles[i].file);
+              if (i === 0) fallbackDataUrl = dataUrl;
+              const path = `${session.user.id}/${stamp}_${i}.jpg`;
+              const { error: upErr } = await sbClient.storage.from('bike-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+              if (!upErr) {
+                const { data: pub } = sbClient.storage.from('bike-photos').getPublicUrl(path);
+                if (pub?.publicUrl) uploadedUrls.push(pub.publicUrl);
+              } else {
+                console.warn('bike-photos upload note:', upErr.message);
+              }
+            } catch (imgErr) {
+              console.warn('Photo process error:', imgErr);
+            }
+          }
+          primaryImageUrl = uploadedUrls[0] || fallbackDataUrl || null;
+        }
+
+        if (submitBtn) submitBtn.textContent = 'Saving bike…';
+        const payload = {
           owner_id: session.user.id,
-          owner_name: ownerName,
           title,
           make,
           model,
           plate_number: plate,
           island,
-          description: ccVal ? (ccVal + 'cc scooter') : '',
+          description: customDesc || (ccVal ? (ccVal + ' scooter') : ''),
           hourly_price: hourly,
           half_day_price: half,
           daily_price: daily,
           status: 'pending'
-        });
+        };
+        if (primaryImageUrl) payload.image_url = primaryImageUrl;
+
+        let { error } = await sbClient.from('motorcycles').insert(payload);
+        // If motorcycles table doesn't have image_url column yet, retry without it cleanly
+        if (error && String(error.message).toLowerCase().includes('image_url')) {
+          delete payload.image_url;
+          const retry = await sbClient.from('motorcycles').insert(payload);
+          error = retry.error;
+          if (!error) toast('Bike saved (run bike-photos SQL to save photos)', 'gold');
+        }
         if (error) {
           toast('Could not save bike: ' + error.message, 'err');
           return;
         }
-        // Keep single account usable as both Rider & Owner
         await sbClient.from('profiles').update({ active_mode: 'owner' }).eq('id', session.user.id);
+        abSelectedFiles.forEach(item => { if (item.preview) URL.revokeObjectURL(item.preview); });
+        abSelectedFiles = [];
+        renderAbPhotoPreview();
         document.getElementById('add-bike-modal').classList.add('hidden');
         e.target.reset();
         if (typeof window.ridersSyncLiveData === 'function') await window.ridersSyncLiveData();
         render();
         toast('Bike submitted for Admin approval!', 'gold');
       } finally {
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit for Approval'; }
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit for Admin Approval'; }
       }
     });
 
