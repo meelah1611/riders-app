@@ -1184,8 +1184,10 @@
         `;
       }).join('') || `<div class="col-span-full bg-surface border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No bikes match your filter.</div>`;
 
-      // Screen 6: My Booking Tracker + Chat
-      const activeBk = state.bookings[0];
+      // Screen 6: My Booking Tracker + Chat (strictly scoped to signed-in renter)
+      const _meRenter = window.ridersCurrentUser?.id || '';
+      const myRenterBookings = _meRenter ? state.bookings.filter(bk => bk.renter_id === _meRenter) : [];
+      const activeBk = myRenterBookings[0];
       const trackerEl = document.getElementById('renter-booking-tracker');
       if (activeBk) {
         const bike = state.bikes.find(b => b.id === activeBk.bikeId) || state.bikes[0];
@@ -1268,7 +1270,10 @@
         `;
       }
 
-      document.getElementById('renter-messages-list').innerHTML = state.bookings.map(bk => {
+      if (!activeBk && trackerEl) {
+        trackerEl.innerHTML = `<div class="bg-surface border border-dashed border-zinc-700 rounded-3xl p-8 text-center text-xs text-zinc-400">No bookings yet. Browse a bike to make your first booking!</div>`;
+      }
+      document.getElementById('renter-messages-list').innerHTML = myRenterBookings.length ? myRenterBookings.map(bk => {
         const bike = state.bikes.find(b => b.id === bk.bikeId) || state.bikes[0];
         return `
           <button type="button" data-open-chat="${bk.id}" class="w-full p-4 flex items-center justify-between text-left hover:bg-panel/60 transition">
@@ -1279,7 +1284,7 @@
             <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-500"></i>
           </button>
         `;
-      }).join('');
+      }).join('') : `<div class="p-6 text-center text-xs text-zinc-400">No conversations yet.</div>`;
     }
 
     function renderOwner() {
@@ -1294,27 +1299,32 @@
         btn.className = `o-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold transition ${active ? 'text-gold-500' : 'text-zinc-500'}`;
       });
 
-      const myBikes = state.bikes.filter(b => b.status === 'approved');
+      const _meOwner = window.ridersCurrentUser?.id || '';
+      const myOwnerBikes = _meOwner ? state.bikes.filter(b => b.owner_id === _meOwner) : [];
+      const myOwnerBookings = _meOwner ? state.bookings.filter(bk => bk.owner_id === _meOwner) : [];
+      const myOwnerEarnings = myOwnerBookings
+        .filter(bk => ['confirmed', 'active', 'completed'].includes(bk.status))
+        .reduce((s, bk) => s + Number(bk.amount || 0), 0);
       document.getElementById('ow-dash-kpis').innerHTML = `
         <div class="bg-surface border border-zinc-800 rounded-2xl p-3 text-center">
           <i data-lucide="bike" class="w-5 h-5 text-gold-500 mx-auto"></i>
-          <div class="text-xl font-black text-white mt-1">${myBikes.length}</div>
+          <div class="text-xl font-black text-white mt-1">${myOwnerBikes.length}</div>
           <div class="text-[10px] text-zinc-400">My Bikes</div>
         </div>
         <div class="bg-surface border border-zinc-800 rounded-2xl p-3 text-center">
           <i data-lucide="calendar-days" class="w-5 h-5 text-gold-500 mx-auto"></i>
-          <div class="text-xl font-black text-white mt-1">${state.bookings.length + 22}</div>
+          <div class="text-xl font-black text-white mt-1">${myOwnerBookings.length}</div>
           <div class="text-[10px] text-zinc-400">Total Bookings</div>
         </div>
         <div class="bg-surface border border-zinc-800 rounded-2xl p-3 text-center">
           <i data-lucide="wallet" class="w-5 h-5 text-gold-500 mx-auto"></i>
-          <div class="text-sm font-black text-white mt-2">MVR 8.2K</div>
-          <div class="text-[10px] text-zinc-400">This Month</div>
+          <div class="text-sm font-black text-white mt-2">MVR ${myOwnerEarnings.toLocaleString()}</div>
+          <div class="text-[10px] text-zinc-400">Earnings</div>
         </div>
       `;
 
-      document.getElementById('ow-recent-requests').innerHTML = state.bookings.slice().reverse().map(bk => {
-        const bike = state.bikes.find(b => b.id === bk.bikeId) || state.bikes[0];
+      document.getElementById('ow-recent-requests').innerHTML = myOwnerBookings.length ? myOwnerBookings.slice().reverse().map(bk => {
+        const bike = myOwnerBikes.find(b => b.id === bk.bikeId) || state.bikes.find(b => b.id === bk.bikeId) || { title: 'Motorcycle', img: IMG.pcx };
         return `
           <div class="bg-surface border border-zinc-800 rounded-2xl p-3.5 flex gap-3.5 items-center">
             <img src="${bike.img}" alt="${bike.title}" class="w-20 h-20 rounded-2xl object-cover shrink-0" />
@@ -1334,9 +1344,9 @@
             </div>
           </div>
         `;
-      }).join('');
+      }).join('') : `<div class="bg-surface border border-dashed border-zinc-700 rounded-2xl p-6 text-center text-xs text-zinc-400">No booking requests yet.</div>`;
 
-      document.getElementById('ow-bikes-list').innerHTML = state.bikes.map(b => `
+      document.getElementById('ow-bikes-list').innerHTML = myOwnerBikes.length ? myOwnerBikes.map(b => `
         <div class="p-3.5 flex items-center gap-3">
           <img src="${b.img}" alt="${b.title}" class="w-14 h-14 rounded-xl object-cover shrink-0" />
           <div class="flex-1 min-w-0">
@@ -1351,10 +1361,10 @@
             <span class="toggle-thumb"></span>
           </button>
         </div>
-      `).join('');
+      `).join('') : `<div class="p-6 text-center text-xs text-zinc-400">You haven't listed any bikes yet. Tap <strong>+ Add Bike Listing</strong> below to add your first bike.</div>`;
 
-      const ongoing = state.bookings.filter(b => ['pending', 'alt_dates_proposed', 'awaiting_payment', 'agreement_pending', 'confirmed', 'active'].includes(b.status));
-      const history = state.bookings.filter(b => ['completed', 'rejected', 'cancelled'].includes(b.status));
+      const ongoing = myOwnerBookings.filter(b => ['pending', 'alt_dates_proposed', 'awaiting_payment', 'agreement_pending', 'confirmed', 'active'].includes(b.status));
+      const history = myOwnerBookings.filter(b => ['completed', 'rejected', 'cancelled'].includes(b.status));
       document.querySelectorAll('.ob-filter-btn').forEach(btn => {
         const active = btn.dataset.obFilter === state.ownerBookingsFilter;
         btn.className = `ob-filter-btn py-2 rounded-xl text-xs font-bold transition ${active ? 'gold-gradient text-black' : 'text-zinc-400'}`;
@@ -1620,21 +1630,77 @@
     document.getElementById('owner-add-top-btn').addEventListener('click', () => document.getElementById('add-bike-modal').classList.remove('hidden'));
     document.getElementById('ow-open-add-btn').addEventListener('click', () => document.getElementById('add-bike-modal').classList.remove('hidden'));
 
-    document.getElementById('co-confirm-btn').addEventListener('click', () => {
+    document.getElementById('co-confirm-btn').addEventListener('click', async () => {
       const b = state.bikes.find(x => x.id === selectedBikeId);
+      if (!b) return;
+      const sbClient = window.ridersSupabase;
+      const { data: { session } } = sbClient ? await sbClient.auth.getSession() : { data: { session: null } };
+      if (!session || !session.user) {
+        toast('Please sign in first to book a bike.', 'err');
+        if (typeof window.openRidersAuth === 'function') window.openRidersAuth('booking');
+        return;
+      }
       const qty = Math.max(1, parseInt(document.getElementById('co-qty').value || '1', 10));
       const rate = selectedDur === 'hourly' ? b.hourly : selectedDur === 'half_day' ? b.half : b.daily;
+      const totalAmt = rate * qty;
       const pay = document.querySelector('input[name="co_pay"]:checked').value;
-      const id = 'b' + Date.now().toString().slice(-4);
-      state.bookings.unshift({
-        id, bikeId: b.id, renter: 'Aishath Mohamed', dates: 'Dec 20 – Dec 21, 2026', dur: `${qty} ${selectedDur === 'daily' ? 'Day' : selectedDur}`,
-        amount: rate * qty, status: pay === 'cash' ? 'confirmed' : 'active', pay
-      });
-      state.chats[id] = [{ sender: 'owner', text: 'Booking received! See you at handover.', time: 'Just now' }];
-      state.renterNav = 'bookings';
-      saveState();
-      document.getElementById('checkout-modal').classList.add('hidden');
-      document.getElementById('ow-open-bank-btn')?.addEventListener('click', () => {
+      const realRenter = (window.ridersCurrentUser?.display_name || session.user.email?.split('@')[0] || 'Rider').trim();
+      const startDt = new Date();
+      const addMs = selectedDur === 'hourly' ? qty * 3600000 : selectedDur === 'half_day' ? qty * 12 * 3600000 : qty * 86400000;
+      const endDt = new Date(startDt.getTime() + addMs);
+      const fmtDt = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const dateLabel = startDt.toDateString() === endDt.toDateString() ? fmtDt(startDt) : `${fmtDt(startDt).replace(/, \d{4}$/, '')} – ${fmtDt(endDt)}`;
+      const durLabel = `${qty} ${selectedDur === 'daily' ? (qty === 1 ? 'Day' : 'Days') : selectedDur === 'half_day' ? 'Half Day' : (qty === 1 ? 'Hour' : 'Hours')}`;
+
+      const btn = document.getElementById('co-confirm-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending booking…'; }
+      try {
+        const bkRow = {
+          motorcycle_id: b.id,
+          owner_id: b.owner_id || null,
+          renter_id: session.user.id,
+          start_at: startDt.toISOString(),
+          end_at: endDt.toISOString(),
+          total_price: totalAmt,
+          status: 'pending'
+        };
+        let ins = await sbClient.from('bookings').insert(bkRow).select().single();
+        if (ins.error && /start_at|end_at|motorcycle_id|total_price/i.test(ins.error.message)) {
+          // Minimal compatible retry
+          const fallbackRow = {
+            owner_id: b.owner_id || null,
+            renter_id: session.user.id,
+            status: 'pending'
+          };
+          if (!/motorcycle_id/i.test(ins.error.message)) fallbackRow.motorcycle_id = b.id;
+          else fallbackRow.bike_id = b.id;
+          if (!/total_price/i.test(ins.error.message)) fallbackRow.total_price = totalAmt;
+          ins = await sbClient.from('bookings').insert(fallbackRow).select().single();
+        }
+        if (ins.error) {
+          toast('Booking failed: ' + ins.error.message, 'err');
+          return;
+        }
+        const realId = ins.data?.id || ('b' + Date.now().toString().slice(-4));
+        state.bookings.unshift({
+          id: realId, bikeId: b.id, renter_id: session.user.id, owner_id: b.owner_id || '',
+          renter: realRenter, dates: dateLabel, dur: durLabel,
+          amount: totalAmt, status: 'pending', pay,
+          code: '#' + String(realId).slice(0, 6).toUpperCase()
+        });
+        state.chats[realId] = [{ sender: 'owner', text: 'Booking request received! Waiting for confirmation.', time: 'Just now' }];
+        state.renterNav = 'bookings';
+        saveState();
+        document.getElementById('checkout-modal').classList.add('hidden');
+        if (typeof window.ridersSyncLiveData === 'function') await window.ridersSyncLiveData();
+        render();
+        toast('Booking request sent to owner!', 'success');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Confirm Booking'; }
+      }
+    });
+
+    document.getElementById('ow-open-bank-btn')?.addEventListener('click', () => {
       const bank = state.bank || { name: 'Bank of Maldives (BML)', account: '7730000123456' };
       document.getElementById('bk-bank-name').value = bank.name;
       document.getElementById('bk-acct-num').value = bank.account;
@@ -1729,9 +1795,7 @@
       }
     });
 
-    render();
-      toast('Booking confirmed!', 'success');
-    });
+
 
     let abSelectedFiles = [];
     function renderAbPhotoPreview() {
@@ -2388,7 +2452,7 @@
       const handleAuthAction = () => {
         if (currentUser) {
           if (confirm('Signed in as ' + (currentProfile?.display_name || currentUser.email) + '.\n\nSign out?')) {
-            client.auth.signOut().then(() => {
+            client.auth.signOut().then(() => { if (typeof state !== 'undefined') { state.bookings = []; if (typeof saveState === 'function') saveState(); } window.ridersCurrentUser = null;
               guestBypassed = false;
               if (typeof toast === 'function') toast('Signed out', 'info');
               window.openRidersAuth('in');
@@ -2466,8 +2530,44 @@
             img: b.image_url || (state.bikes[0] ? state.bikes[0].img : '')
           }));
           state.bikes = mapped;
-          if (typeof render === 'function') render();
         }
+        const me = window.ridersCurrentUser?.id || '';
+        if (me) {
+          const { data: bks, error: bkErr } = await client
+            .from('bookings')
+            .select('*')
+            .or(`renter_id.eq.${me},owner_id.eq.${me}`)
+            .order('created_at', { ascending: false });
+          if (!bkErr && Array.isArray(bks)) {
+            const ids = Array.from(new Set(bks.flatMap(r => [r.renter_id, r.owner_id]).filter(Boolean)));
+            let profMap = {};
+            if (ids.length) {
+              const { data: profs } = await client.from('profiles').select('id,display_name,phone').in('id', ids);
+              if (Array.isArray(profs)) profs.forEach(p => { profMap[p.id] = p; });
+            }
+            const fmtD = v => v ? new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+            state.bookings = bks.map(r => {
+              const sd = fmtD(r.start_at || r.start_date || r.created_at);
+              const ed = fmtD(r.end_at || r.end_date);
+              return {
+                id: r.id,
+                bikeId: r.motorcycle_id || r.bike_id || '',
+                renter_id: r.renter_id || '',
+                owner_id: r.owner_id || '',
+                renter: profMap[r.renter_id]?.display_name || r.renter_name || 'Rider',
+                ownerPhone: profMap[r.owner_id]?.phone || '',
+                riderPhone: profMap[r.renter_id]?.phone || '',
+                dates: ed && ed !== sd ? `${sd} – ${ed}` : (sd || 'Scheduled'),
+                dur: r.duration_label || 'Rental',
+                amount: Number(r.total_price || r.total || r.amount || 0),
+                status: r.status || 'pending',
+                pay: r.payment_method || 'transfer',
+                code: '#' + String(r.id || '').slice(0, 6).toUpperCase()
+              };
+            });
+          }
+        }
+        if (typeof render === 'function') render();
       } catch (e) {
         console.warn('Live sync note:', e);
       }
@@ -2663,6 +2763,7 @@
 
       client.channel('riders-realtime-live')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'motorcycles' }, syncLiveData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncLiveData)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, syncLiveData)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
           if (currentUser) loadProfile(currentUser);
