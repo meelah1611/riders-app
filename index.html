@@ -2929,7 +2929,7 @@ if ('serviceWorker' in navigator) {
             token: token.value,
             platform: 'android',
             updated_at: new Date().toISOString()
-          }, { onConflict: 'token' });
+          }, { onConflict: 'user_id,app_kind,token' });
           if (error) {
             if (typeof toast === 'function') toast('Token save error: ' + error.message, 'err'); else alert('Token save error: ' + error.message);
           } else {
