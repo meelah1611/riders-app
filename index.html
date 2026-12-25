@@ -1729,30 +1729,61 @@
       toast('Booking confirmed!', 'success');
     });
 
-    document.getElementById('add-bike-form').addEventListener('submit', e => {
+    document.getElementById('add-bike-form').addEventListener('submit', async e => {
       e.preventDefault();
-      state.bikes.push({
-        id: 'm' + Date.now().toString().slice(-4),
-        title: document.getElementById('ab-title').value.trim(),
-        make: document.getElementById('ab-title').value.trim().split(' ')[0] || 'Honda',
-        cc: document.getElementById('ab-cc').value,
-        plate: 'AA0V-NEW' + Math.floor(Math.random() * 9),
-        island: document.getElementById('ab-island').value,
-        owner: 'Mausoom Haleem',
-        rating: 5.0,
-        reviews: 0,
-        hourly: Number(document.getElementById('ab-hourly').value || 60),
-        half: Number(document.getElementById('ab-half').value || 150),
-        daily: Number(document.getElementById('ab-daily').value || 250),
-        status: 'pending',
-        available: false,
-        img: IMG.pcx
-      });
-      saveState();
-      document.getElementById('add-bike-modal').classList.add('hidden');
-      e.target.reset();
-      render();
-      toast('Submitted for Admin approval!', 'gold');
+      const sbClient = window.ridersSupabase;
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const title = document.getElementById('ab-title').value.trim();
+      const ccVal = document.getElementById('ab-cc').value;
+      const island = document.getElementById('ab-island').value;
+      const hourly = Number(document.getElementById('ab-hourly').value || 60);
+      const half = Number(document.getElementById('ab-half').value || 150);
+      const daily = Number(document.getElementById('ab-daily').value || 250);
+      const plate = 'AA0V-' + Math.floor(1000 + Math.random() * 9000);
+      const make = title.split(' ')[0] || 'Honda';
+      const model = title.split(' ').slice(1).join(' ') || title;
+
+      if (!sbClient) {
+        toast('Unable to connect right now. Please retry.', 'err');
+        return;
+      }
+      const { data: { session } } = await sbClient.auth.getSession();
+      if (!session || !session.user) {
+        toast('Please sign in first to list a bike.', 'err');
+        if (typeof window.openRidersAuth === 'function') window.openRidersAuth('owner');
+        return;
+      }
+      const ownerName = window.ridersCurrentUser?.display_name || session.user.email?.split('@')[0] || 'Verified Owner';
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting…'; }
+      try {
+        const { error } = await sbClient.from('motorcycles').insert({
+          owner_id: session.user.id,
+          owner_name: ownerName,
+          title,
+          make,
+          model,
+          plate_number: plate,
+          island,
+          description: ccVal ? (ccVal + 'cc scooter') : '',
+          hourly_price: hourly,
+          half_day_price: half,
+          daily_price: daily,
+          status: 'pending'
+        });
+        if (error) {
+          toast('Could not save bike: ' + error.message, 'err');
+          return;
+        }
+        // Keep single account usable as both Rider & Owner
+        await sbClient.from('profiles').update({ active_mode: 'owner' }).eq('id', session.user.id);
+        document.getElementById('add-bike-modal').classList.add('hidden');
+        e.target.reset();
+        if (typeof window.ridersSyncLiveData === 'function') await window.ridersSyncLiveData();
+        render();
+        toast('Bike submitted for Admin approval!', 'gold');
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit for Approval'; }
+      }
     });
 
     document.getElementById('cm-form').addEventListener('submit', e => {
@@ -1786,7 +1817,15 @@
 
       const modeSel = e.target.closest('[data-select-mode], [data-goto-mode]');
       if (modeSel) {
-        state.view = modeSel.dataset.selectMode || modeSel.dataset.gotoMode;
+        const target = modeSel.dataset.selectMode || modeSel.dataset.gotoMode;
+        state.view = target;
+        if (target === 'owner' || target === 'renter') {
+          state.mode = target;
+          if (window.ridersSupabase && window.ridersCurrentUser?.id) {
+            window.ridersCurrentUser.active_mode = target;
+            window.ridersSupabase.from('profiles').update({ active_mode: target }).eq('id', window.ridersCurrentUser.id).then(() => {});
+          }
+        }
         saveState(); render(); return;
       }
 
@@ -2300,6 +2339,7 @@
     }
 
     async function syncLiveData() {
+      window.ridersSyncLiveData = syncLiveData;
       try {
         const { data: bikes, error } = await client.from('motorcycles').select('*').order('created_at', { ascending: false });
         if (!error && Array.isArray(bikes) && typeof state !== 'undefined' && Array.isArray(state.bikes)) {
@@ -2318,7 +2358,9 @@
             daily: Number(b.daily_price || 350),
             status: b.status || 'approved',
             available: (b.status || 'approved') !== 'suspended',
+            owner_id: b.owner_id || '',
             owner: b.owner_name || 'Verified Owner',
+            half: Number(b.half_day_price || 200),
             rating: 4.9,
             trips: 0,
             img: b.image_url || (state.bikes[0] ? state.bikes[0].img : '')

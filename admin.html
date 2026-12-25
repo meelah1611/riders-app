@@ -402,6 +402,7 @@
       if (error) { toast('Update failed: ' + error.message, 'err'); return; }
       toast('Bike marked ' + status);
       await refreshAll(false);
+      if (state.modalUserId) openVerifModal(state.modalUserId);
     }
 
     let pendingDeleteUserId = null;
@@ -476,6 +477,17 @@
       document.getElementById('uvm-modal').classList.add('hidden');
     }
 
+    function userOwnedBikes(userId) {
+      return state.bikes.filter(b => b.owner_id === userId);
+    }
+    function userBookingHistory(userId) {
+      return state.bookings.filter(bk => bk.owner_id === userId || bk.renter_id === userId);
+    }
+    function isOwnerAccount(u) {
+      if (!u) return false;
+      return u.active_mode === 'owner' || userOwnedBikes(u.id).length > 0 || state.bookings.some(bk => bk.owner_id === u.id);
+    }
+
     async function openVerifModal(userId) {
       const u = state.profiles.find(p => p.id === userId);
       if (!u) return;
@@ -515,7 +527,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Full Name (ID)</div><div class="font-semibold text-white mt-1">${esc(u.display_name || '—')}</div></div>
           <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Phone</div><div class="font-semibold text-white mt-1">${esc(u.phone || '—')}</div></div>
-          <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Account Type</div><div class="font-semibold text-white mt-1">${isOwner ? 'Bike Owner' : 'Rider / Customer'}</div></div>
+          <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Access Roles</div><div class="font-semibold text-white mt-1">${bucket(u.verification_status) === 'verified' ? 'Rider &amp; Owner (Single Account)' : (isOwner ? 'Owner (Pending Dual Access)' : 'Rider (Unlocks Owner on Verify)')}</div></div>
           <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Registered At</div><div class="font-semibold text-white mt-1">${esc(fmtDateTime(u.created_at))}</div></div>
           ${extraRows}
         </div>
@@ -526,6 +538,45 @@
           </div>
           <div id="uvm-files-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="col-span-full bg-panel border border-zinc-800 rounded-2xl p-5 text-center text-xs text-zinc-400">Fetching private files…</div>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Bikes Listed (${userOwnedBikes(u.id).length})</div>
+          </div>
+          <div class="space-y-2">
+            ${userOwnedBikes(u.id).length ? userOwnedBikes(u.id).map(b => `
+              <div class="bg-panel border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="font-bold text-white text-xs truncate">${esc(b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter')}</div>
+                  <div class="text-[11px] text-zinc-400 truncate">${esc(b.plate_number || b.plate || 'No plate')} · ${esc(b.island || 'Malé')} · MVR ${Number(b.daily_price || b.daily || 0).toLocaleString()}/day</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${statusPill(b.status)}
+                  ${bucket(b.status) !== 'verified' ? `<button type="button" onclick="setBikeStatus('${esc(b.id)}','approved')" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold">Approve</button>` : `<button type="button" onclick="setBikeStatus('${esc(b.id)}','suspended')" class="px-2 py-1 rounded-lg bg-red-950 border border-red-500/40 text-red-300 text-[10px] font-bold">Suspend</button>`}
+                </div>
+              </div>`).join('') : `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No bikes listed by this user yet.</div>`}
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Booking History (${userBookingHistory(u.id).length})</div>
+          </div>
+          <div class="space-y-2">
+            ${userBookingHistory(u.id).length ? userBookingHistory(u.id).map(bk => {
+              const bkBike = state.bikes.find(b => b.id === bk.motorcycle_id || b.id === bk.bike_id);
+              const asOwner = bk.owner_id === u.id;
+              return `<div class="bg-panel border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${asOwner ? 'bg-gold-500/15 text-gold-400' : 'bg-sky-500/15 text-sky-400'}">${asOwner ? 'As Owner' : 'As Rider'}</span>
+                    <span class="font-bold text-white text-xs truncate">${esc(bkBike?.title || bk.bike_title || 'Motorcycle')}</span>
+                  </div>
+                  <div class="text-[11px] text-zinc-400 mt-0.5">${esc(fmtDate(bk.created_at))} · MVR ${Number(bk.total_price || bk.total || bk.amount || 0).toLocaleString()}</div>
+                </div>
+                ${statusPill(bk.status)}
+              </div>`;
+            }).join('') : `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No bookings recorded for this profile yet.</div>`}
           </div>
         </div>`;
 
@@ -800,7 +851,7 @@
     // PHASE 2: USERS (RIDERS) & OWNERS DIRECTORY
     // =========================================================================
     function renderUsersDirectory(root, mode) {
-      const all = state.profiles.filter(p => p.role !== 'admin' && (mode === 'owner' ? p.active_mode === 'owner' : p.active_mode !== 'owner'));
+      const all = state.profiles.filter(p => p.role !== 'admin' && (mode === 'owner' ? isOwnerAccount(p) : true));
       const counts = {
         all: all.length,
         pending: all.filter(u => bucket(u.verification_status) === 'pending').length,
@@ -820,7 +871,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-xl font-extrabold text-white">${mode === 'owner' ? 'Registered Bike Owners' : 'Registered Riders'}</h2>
-              <p class="text-xs text-zinc-400">Every account has a unique UID. Tap <strong>Inspect &amp; Verify</strong> to open their verification window and review uploaded files.</p>
+              <p class="text-xs text-zinc-400">One verified account unlocks both <strong>Rider &amp; Owner</strong> modes. Tap <strong>Inspect &amp; Verify</strong> to see KYC files, listed bikes, and booking history.</p>
             </div>
             <input id="usr-search" type="text" value="${esc(state.userSearch)}" placeholder="Search name, UID, phone..." class="bg-card border border-zinc-800 focus:border-gold-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none min-w-[210px]" />
           </div>
@@ -840,7 +891,7 @@
                   <span class="font-mono text-zinc-200">${esc(shortUid(u))}</span>
                   <button type="button" onclick="copyText('${esc(u.id)}','UID')" class="text-gold-400 font-bold hover:underline">Copy UID</button>
                 </div>
-                <div class="flex items-center justify-between text-[11px] text-zinc-400"><span>Joined ${esc(fmtDate(u.created_at))}</span><span>${docs ? docs + '/3 KYC files' : 'Open to check files'}</span></div>
+                <div class="flex items-center justify-between text-[11px] text-zinc-400"><span>${userOwnedBikes(u.id).length} bike${userOwnedBikes(u.id).length === 1 ? '' : 's'} · ${userBookingHistory(u.id).length} booking${userBookingHistory(u.id).length === 1 ? '' : 's'}</span><span>${docs ? docs + '/3 KYC files' : 'Joined ' + esc(fmtDate(u.created_at))}</span></div>
                 <div class="flex items-center gap-2">
                   <button type="button" onclick="openVerifModal('${esc(u.id)}')" class="flex-1 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black font-extrabold text-xs transition">Inspect &amp; Verify</button>
                   <button type="button" onclick="openDeleteUserModal('${esc(u.id)}')" class="px-3 py-2.5 rounded-xl bg-panel border border-red-500/35 hover:bg-red-600 text-red-400 hover:text-white transition flex items-center justify-center shrink-0" title="Delete ${mode === 'owner' ? 'Owner' : 'Rider'}"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
