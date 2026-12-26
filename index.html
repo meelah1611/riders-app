@@ -1288,11 +1288,7 @@
           <div class="bg-surface border border-zinc-800 rounded-3xl p-4 space-y-3">
             <div class="text-xs font-bold text-white">Chat with Owner</div>
             <div class="space-y-2 max-h-48 overflow-y-auto">
-              ${thread.map(m => `
-                <div class="flex ${m.sender === 'renter' ? 'justify-end' : 'justify-start'}">
-                  <div class="px-3 py-2 rounded-2xl text-xs max-w-[80%] ${m.sender === 'renter' ? 'gold-gradient text-black font-medium' : 'bg-panel text-zinc-100'}">${m.text}</div>
-                </div>
-              `).join('')}
+              ${thread.map(m => renderChatBubble(m, 'renter')).join('')}
             </div>
             <form data-inline-chat="${activeBk.id}" class="flex gap-2 pt-1">
               <input name="msg" type="text" placeholder="Type a message..." class="flex-1 rounded-full bg-panel border border-zinc-700 px-4 py-2 text-xs text-white outline-none focus:border-gold-500" />
@@ -1623,13 +1619,33 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    function renderChatBubble(m, selfSide) {
+      const txt = String(m?.text || '');
+      const match = txt.match(/^\[ADMIN NOTICE\s*[—-]\s*(FORCE CLOSED|FORCE OPENED)(?:\s*(?:→|->)\s*([^\]]+))?\]\s*([\s\S]*)$/i);
+      if (match) {
+        const isClose = /CLOSED/i.test(match[1]);
+        const target = (match[2] || '').trim();
+        const reason = (match[3] || '').trim();
+        const cls = isClose
+          ? 'bg-red-950/70 border-red-500/50 text-red-100'
+          : 'bg-emerald-950/70 border-emerald-500/50 text-emerald-100';
+        const lblCls = isClose ? 'text-red-300' : 'text-emerald-300';
+        return `<div class="flex justify-center my-1.5">
+          <div class="w-full max-w-[94%] rounded-2xl px-3.5 py-2.5 border ${cls}">
+            <div class="text-[9px] font-extrabold uppercase tracking-wider ${lblCls} mb-0.5">🛡️ Admin Official Notice · ${isClose ? 'Closed by Admin' : 'Reopened by Admin'}${target ? ' (' + target + ')' : ''}</div>
+            <div class="text-xs leading-relaxed">${reason.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</div>
+          </div>
+        </div>`;
+      }
+      const isSelf = m.sender === selfSide;
+      return `<div class="flex ${isSelf ? 'justify-end' : 'justify-start'}">
+        <div class="px-3 py-2 rounded-2xl text-xs max-w-[80%] ${isSelf ? 'gold-gradient text-black font-medium' : 'bg-panel text-zinc-100'}">${m.text}</div>
+      </div>`;
+    }
+
     function renderChatBody() {
       const thread = state.chats[activeChatId] || [];
-      document.getElementById('cm-body').innerHTML = thread.map(m => `
-        <div class="flex ${m.sender === 'owner' ? 'justify-end' : 'justify-start'}">
-          <div class="px-3.5 py-2 rounded-2xl text-xs max-w-[80%] ${m.sender === 'owner' ? 'gold-gradient text-black font-medium' : 'bg-panel text-zinc-100'}">${m.text}</div>
-        </div>
-      `).join('');
+      document.getElementById('cm-body').innerHTML = thread.map(m => renderChatBubble(m, 'owner')).join('');
     }
 
     // Splash animation
@@ -1791,6 +1807,21 @@
         : 'Both Rider and Owner must sign to start the ride.';
     }
 
+    window.notifyBookingPartner = async function(bk, title, body) {
+      try {
+        const sb = window.ridersSupabase;
+        const me = window.ridersCurrentUser?.id || '';
+        if (!sb || !bk || !title) return;
+        const targetId = (me && me === bk.owner_id) ? bk.renter_id : bk.owner_id;
+        if (!targetId || targetId === me) return;
+        await sb.functions.invoke('send-push', {
+          body: { title, body, app_kind: 'riders', user_id: targetId }
+        });
+      } catch (e) {
+        console.warn('Partner push note:', e?.message || e);
+      }
+    };
+
     document.getElementById('alt-dates-form')?.addEventListener('submit', e => {
       e.preventDefault();
       const bk = state.bookings.find(x => x.id === workflowBookingId);
@@ -1803,6 +1834,11 @@
         e.target.reset();
         render();
         toast('Alternative dates sent to rider', 'gold');
+        const sb = window.ridersSupabase;
+        if (sb && /^[0-9a-f-]{32,36}$/i.test(String(bk.id || ''))) {
+          sb.from('bookings').update({ status: 'alt_dates_proposed' }).eq('id', bk.id).then(() => {});
+        }
+        window.notifyBookingPartner(bk, 'Alternative Dates Proposed', `Owner suggested ${bk.altDates}${bk.altNote ? ' · ' + bk.altNote : ''}`);
       }
     });
 
@@ -1814,6 +1850,7 @@
         document.getElementById('photoshoot-modal').classList.add('hidden');
         render();
         toast('Pre-ride condition photos saved! Ready to sign agreement.', 'success');
+        window.notifyBookingPartner(bk, 'Condition Photos Ready', `Booking ${bk.code || ''} pre-ride photos uploaded. Ready to sign agreement.`);
       }
     });
 
@@ -1827,6 +1864,15 @@
         document.getElementById('slip-modal').classList.add('hidden');
         render();
         toast(age === 'old' ? 'Slip sent — flagged (>12h old) for owner review' : 'Slip sent — awaiting owner verification', age === 'old' ? 'gold' : 'success');
+        const sb = window.ridersSupabase;
+        if (sb && /^[0-9a-f-]{32,36}$/i.test(String(bk.id || ''))) {
+          sb.from('bookings').update({ payment_status: 'pending' }).eq('id', bk.id).then(() => {});
+        }
+        window.notifyBookingPartner(
+          bk,
+          age === 'old' ? 'Payment Slip Uploaded (Review Age)' : 'Payment Slip Uploaded',
+          `Rider uploaded payment slip for booking ${bk.code || ''}. Tap to verify.`
+        );
       }
     });
 
@@ -2116,6 +2162,11 @@
           bk.dates = bk.altDates || bk.dates;
           bk.status = 'awaiting_payment';
           saveState(); render();
+          const sb = window.ridersSupabase;
+          if (sb && /^[0-9a-f-]{32,36}$/i.test(String(bk.id || ''))) {
+            sb.from('bookings').update({ status: 'awaiting_payment' }).eq('id', bk.id).then(() => {});
+          }
+          window.notifyBookingPartner(bk, 'Alternative Dates Accepted', `Rider accepted ${bk.dates} for booking ${bk.code || ''}.`);
           toast('Alternative dates accepted! Payment details unlocked.', 'success');
         }
         return;
@@ -2142,8 +2193,18 @@
       if (signBtn) {
         const bk = state.bookings.find(x => x.id === workflowBookingId);
         if (bk) {
+          const roleLabel = signBtn.dataset.signRole === 'rider' ? 'Rider' : 'Owner';
           if (signBtn.dataset.signRole === 'rider') bk.riderSigned = true;
           if (signBtn.dataset.signRole === 'owner') bk.ownerSigned = true;
+          if (bk.riderSigned && bk.ownerSigned) {
+            const sb = window.ridersSupabase;
+            if (sb && /^[0-9a-f-]{32,36}$/i.test(String(bk.id || ''))) {
+              sb.from('bookings').update({ status: 'active' }).eq('id', bk.id).then(() => {});
+            }
+            window.notifyBookingPartner(bk, 'Agreement Signed — Ride ACTIVE', `Both signed booking ${bk.code || ''}. Bike QR pass is now live.`);
+          } else {
+            window.notifyBookingPartner(bk, `${roleLabel} Signed Agreement`, `${roleLabel} signed booking ${bk.code || ''}. Your signature is needed to start the ride.`);
+          }
           if (bk.riderSigned && bk.ownerSigned) {
             bk.status = 'active';
             toast('Both signed — Ride started & live Verify Page updated!', 'success');
@@ -2241,6 +2302,15 @@
                   : 'Request rejected',
                 act === 'reject' ? 'error' : 'success'
               );
+              const nTitle = act === 'accept' ? 'Booking Confirmed!'
+                : act === 'verify' ? 'Payment Confirmed!'
+                : act === 'complete' ? 'Rental Completed'
+                : 'Booking Cancelled';
+              const nBody = act === 'accept' ? `Owner confirmed booking ${bk.code || ''}. Please upload your payment slip.`
+                : act === 'verify' ? `Payment verified for ${bk.code || ''}. Contacts unlocked & agreement ready.`
+                : act === 'complete' ? `Booking ${bk.code || ''} marked returned & completed.`
+                : `Booking ${bk.code || ''} was declined by owner.`;
+              window.notifyBookingPartner(bk, nTitle, nBody);
               if (typeof window.ridersSyncLiveData === 'function') window.ridersSyncLiveData();
             })();
           } else {
@@ -2882,7 +2952,11 @@
         sender_id: window.ridersCurrentUser.id,
         body: text
       });
-      if (error) console.warn('Chat log save failed:', error.message);
+      if (error) { console.warn('Chat log save failed:', error.message); return; }
+      const bkObj = (typeof state !== 'undefined' && Array.isArray(state.bookings)) ? state.bookings.find(x => x.id === bkId) : null;
+      if (bkObj && typeof window.notifyBookingPartner === 'function') {
+        window.notifyBookingPartner(bkObj, 'New Booking Message', String(text).slice(0, 120));
+      }
     }
 
     window.addEventListener('DOMContentLoaded', () => {

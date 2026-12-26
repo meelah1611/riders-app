@@ -49,6 +49,49 @@
     ::-webkit-scrollbar-track { background: #09090B; }
     ::-webkit-scrollbar-thumb { background: #27272A; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #FACC15; }
+    /* Split side-panel & CRT TV Switch animations */
+    .panel-anim { transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes slideInRight { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+    .slide-in-right { animation: slideInRight 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes tvTurnOn {
+      0% { transform: scale(0.02, 0.006); opacity: 0; filter: brightness(4) saturate(0.2); }
+      18% { transform: scale(1, 0.012); opacity: 1; filter: brightness(3.2) saturate(0.4); }
+      55% { transform: scale(1, 1.02); opacity: 1; filter: brightness(1.35); }
+      100% { transform: scale(1, 1); opacity: 1; filter: brightness(1); }
+    }
+    @keyframes tvTurnOff {
+      0% { transform: scale(1, 1); opacity: 1; filter: brightness(1); }
+      45% { transform: scale(1, 0.012); opacity: 1; filter: brightness(3.2) saturate(0.3); }
+      85% { transform: scale(0.03, 0.008); opacity: 1; filter: brightness(5) saturate(0); }
+      100% { transform: scale(0, 0); opacity: 0; filter: brightness(6); }
+    }
+    .tv-screen { transform-origin: center center; will-change: transform, opacity, filter; }
+    .tv-on { animation: tvTurnOn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .tv-off { animation: tvTurnOff 0.34s cubic-bezier(0.55, 0, 0.85, 0.36) forwards; }
+    @keyframes tvBeamOn {
+      0% { opacity: 1; transform: scaleX(0.05) scaleY(1); }
+      35% { opacity: 1; transform: scaleX(1) scaleY(1); }
+      100% { opacity: 0; transform: scaleX(1) scaleY(0.15); }
+    }
+    @keyframes tvBeamOff {
+      0% { opacity: 0; transform: scaleX(1) scaleY(0.2); }
+      45% { opacity: 1; transform: scaleX(1) scaleY(1); }
+      85% { opacity: 1; transform: scaleX(0.04) scaleY(1); }
+      100% { opacity: 0; transform: scaleX(0) scaleY(0); }
+    }
+    .tv-beam {
+      position: fixed; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px;
+      background: linear-gradient(90deg, transparent, #FDE047, #FFFFFF, #FDE047, transparent);
+      box-shadow: 0 0 18px 4px rgba(250, 204, 21, 0.65), 0 0 36px 8px rgba(255, 255, 255, 0.45);
+      pointer-events: none; z-index: 120; opacity: 0;
+    }
+    .tv-beam-on { animation: tvBeamOn 0.36s ease-out forwards; }
+    .tv-beam-off { animation: tvBeamOff 0.34s ease-in forwards; }
+    .tv-backdrop { transition: opacity 0.25s ease; }
+    .scanlines::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+    }
   </style>
 </head>
 <body class="min-h-screen bg-obsidian text-zinc-100 antialiased">
@@ -210,7 +253,7 @@
     // =========================================================================
     const NAV_ITEMS = [
       { id: 'dashboard', label: 'Dashboard', icon: 'home',          title: 'Admin Dashboard',  phase: 1, ready: true },
-      { id: 'bookings',  label: 'Bookings',  icon: 'calendar-days', title: 'Bookings',         phase: 3, ready: false },
+      { id: 'bookings',  label: 'Bookings',  icon: 'calendar-days', title: 'Bookings',         phase: 3, ready: true },
       { id: 'bikes',     label: 'Bikes',     icon: 'bike',          title: 'Bike Management',  phase: 4, ready: false },
       { id: 'users',     label: 'Users',     icon: 'users',         title: 'Users & Riders',   phase: 2, ready: true },
       { id: 'owners',    label: 'Owners',    icon: 'user-round',    title: 'Bike Owners',      phase: 2, ready: true },
@@ -225,8 +268,11 @@
       tab: 'dashboard',
       chartRange: '30',
       userFilter: 'all',
-      userSearch: '',
+      userSearch: '', bookingFilter: 'all', bookingSearch: '',
       modalUserId: null,
+      selectedUserId: null,
+      userBkFilter: 'all',
+      msgCounts: {},
       profiles: [],
       bikes: [],
       bookings: [],
@@ -510,76 +556,58 @@
         </div>
         <button type="button" onclick="closeVerifModal()" class="w-8 h-8 rounded-full bg-panel border border-zinc-700 text-zinc-300 hover:text-white flex items-center justify-center shrink-0">✕</button>`;
 
-      const skip = new Set(['id', 'display_name', 'phone', 'active_mode', 'role', 'verification_status', 'created_at', 'updated_at', 'id_card_path', 'license_path', 'selfie_path']);
-      const extraRows = Object.entries(u)
-        .filter(([k, v]) => !skip.has(k) && v !== null && v !== undefined && String(v).trim() !== '')
-        .map(([k, v]) => `<div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-zinc-500">${esc(k.replace(/_/g, ' '))}</div><div class="text-xs font-semibold text-white mt-1 break-words">${esc(v)}</div></div>`)
-        .join('');
+      const ownedBikes = userOwnedBikes(u.id);
+      const userBks = userBookingHistory(u.id);
+      const docsCount = [u.id_card_path, u.license_path, u.selfie_path].filter(Boolean).length;
 
       document.getElementById('uvm-body').innerHTML = `
-        <div class="bg-panel border border-gold-500/35 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="text-[10px] uppercase tracking-wider text-gold-400 font-bold">Unique User ID (UID)</div>
-            <div class="text-xs font-mono text-white mt-0.5 break-all">${esc(u.id)}</div>
-          </div>
-          <button type="button" onclick="copyText('${esc(u.id)}','UID')" class="px-3 py-1.5 rounded-xl bg-card border border-zinc-700 hover:border-gold-500 text-xs font-bold text-gold-400 shrink-0">Copy UID</button>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Full Name (ID)</div><div class="font-semibold text-white mt-1">${esc(u.display_name || '—')}</div></div>
-          <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Phone</div><div class="font-semibold text-white mt-1">${esc(u.phone || '—')}</div></div>
-          <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Access Roles</div><div class="font-semibold text-white mt-1">${bucket(u.verification_status) === 'verified' ? 'Rider &amp; Owner (Single Account)' : (isOwner ? 'Owner (Pending Dual Access)' : 'Rider (Unlocks Owner on Verify)')}</div></div>
-          <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Registered At</div><div class="font-semibold text-white mt-1">${esc(fmtDateTime(u.created_at))}</div></div>
-          ${extraRows}
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-2">
-            <div class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Uploaded Images &amp; Files</div>
-            <span id="uvm-files-status" class="text-[10px] text-zinc-400">Loading…</span>
-          </div>
-          <div id="uvm-files-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div class="col-span-full bg-panel border border-zinc-800 rounded-2xl p-5 text-center text-xs text-zinc-400">Fetching private files…</div>
-          </div>
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-2">
-            <div class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Bikes Listed (${userOwnedBikes(u.id).length})</div>
-          </div>
-          <div class="space-y-2">
-            ${userOwnedBikes(u.id).length ? userOwnedBikes(u.id).map(b => `
-              <div class="bg-panel border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  ${b.image_url ? `<img src="${esc(b.image_url)}" alt="${esc(b.title || 'Bike')}" class="w-11 h-11 rounded-lg object-cover border border-zinc-700 shrink-0 cursor-pointer" onclick="openLightbox('${esc(b.title || 'Bike Photo')}','${esc(b.image_url)}')" />` : `<div class="w-11 h-11 rounded-lg bg-card border border-zinc-800 flex items-center justify-center text-zinc-500 shrink-0"><i data-lucide="bike" class="w-4 h-4"></i></div>`}
-                  <div class="min-w-0">
-                    <div class="font-bold text-white text-xs truncate">${esc(b.title || [b.make, b.model].filter(Boolean).join(' ') || 'Scooter')}</div>
-                    <div class="text-[11px] text-zinc-400 truncate">${esc(b.plate_number || b.plate || 'No plate')} · ${esc(b.island || 'Malé')} · MVR ${Number(b.daily_price || b.daily || 0).toLocaleString()}/day</div>
-                  </div>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  ${statusPill(b.status)}
-                  ${bucket(b.status) !== 'verified' ? `<button type="button" onclick="setBikeStatus('${esc(b.id)}','approved')" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold">Approve</button>` : `<button type="button" onclick="setBikeStatus('${esc(b.id)}','suspended')" class="px-2 py-1 rounded-lg bg-red-950 border border-red-500/40 text-red-300 text-[10px] font-bold">Suspend</button>`}
-                </div>
-              </div>`).join('') : `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No bikes listed by this user yet.</div>`}
-          </div>
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-2">
-            <div class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Booking History (${userBookingHistory(u.id).length})</div>
-          </div>
-          <div class="space-y-2">
-            ${userBookingHistory(u.id).length ? userBookingHistory(u.id).map(bk => {
-              const bkBike = state.bikes.find(b => b.id === bk.motorcycle_id || b.id === bk.bike_id);
-              const asOwner = bk.owner_id === u.id;
-              return `<div class="bg-panel border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-3">
+        <div class="space-y-3">
+          <!-- Information Accordion -->
+          <div class="bg-panel border border-zinc-800 rounded-2xl overflow-hidden transition">
+            <button type="button" onclick="toggleUvmSection('info')" class="w-full text-left hover:bg-zinc-800/60 p-4 flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 rounded-2xl bg-gold-500/15 border border-gold-500/35 text-gold-400 flex items-center justify-center shrink-0"><i data-lucide="user-round" class="w-5 h-5"></i></div>
                 <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${asOwner ? 'bg-gold-500/15 text-gold-400' : 'bg-sky-500/15 text-sky-400'}">${asOwner ? 'As Owner' : 'As Rider'}</span>
-                    <span class="font-bold text-white text-xs truncate">${esc(bkBike?.title || bk.bike_title || 'Motorcycle')}</span>
-                  </div>
-                  <div class="text-[11px] text-zinc-400 mt-0.5">${esc(fmtDate(bk.created_at))} · MVR ${Number(bk.total_price || bk.total || bk.amount || 0).toLocaleString()}</div>
+                  <div class="text-sm font-extrabold text-white">Information</div>
+                  <div class="text-xs text-zinc-400 truncate">UID, profile details, ${docsCount ? docsCount + ' KYC files' : 'KYC documents'} &amp; ${ownedBikes.length} bike${ownedBikes.length === 1 ? '' : 's'}</div>
                 </div>
-                ${statusPill(bk.status)}
-              </div>`;
-            }).join('') : `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No bookings recorded for this profile yet.</div>`}
+              </div>
+              <i id="uvm-chev-info" data-lucide="chevron-down" class="w-5 h-5 text-zinc-400 shrink-0 transition-transform duration-200"></i>
+            </button>
+            <div id="uvm-sec-info" class="hidden border-t border-zinc-800/90 p-4 space-y-4 bg-card/60"></div>
+          </div>
+
+          <!-- Bookings Accordion -->
+          <div class="bg-panel border border-zinc-800 rounded-2xl overflow-hidden transition">
+            <button type="button" onclick="toggleUvmSection('bookings')" class="w-full text-left hover:bg-zinc-800/60 p-4 flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 rounded-2xl bg-sky-500/15 border border-sky-500/35 text-sky-400 flex items-center justify-center shrink-0"><i data-lucide="calendar-days" class="w-5 h-5"></i></div>
+                <div class="min-w-0">
+                  <div class="text-sm font-extrabold text-white">Bookings</div>
+                  <div class="text-xs text-zinc-400 truncate">${userBks.length} booking${userBks.length === 1 ? '' : 's'} with Booking IDs &amp; status</div>
+                </div>
+              </div>
+              <span class="flex items-center gap-2 shrink-0">
+                <span class="px-2 py-0.5 rounded-full bg-card border border-zinc-700 text-[11px] font-bold text-white">${userBks.length}</span>
+                <i id="uvm-chev-bookings" data-lucide="chevron-down" class="w-5 h-5 text-zinc-400 transition-transform duration-200"></i>
+              </span>
+            </button>
+            <div id="uvm-sec-bookings" class="hidden border-t border-zinc-800/90 p-4 space-y-2.5 bg-card/60"></div>
+          </div>
+
+          <!-- Chat / History Accordion -->
+          <div class="bg-panel border border-zinc-800 rounded-2xl overflow-hidden transition">
+            <button type="button" onclick="toggleUvmSection('chats')" class="w-full text-left hover:bg-zinc-800/60 p-4 flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 flex items-center justify-center shrink-0"><i data-lucide="message-square" class="w-5 h-5"></i></div>
+                <div class="min-w-0">
+                  <div class="text-sm font-extrabold text-white">Chat / History</div>
+                  <div class="text-xs text-zinc-400 truncate">All messages sent across this user's bookings</div>
+                </div>
+              </div>
+              <i id="uvm-chev-chats" data-lucide="chevron-down" class="w-5 h-5 text-zinc-400 shrink-0 transition-transform duration-200"></i>
+            </button>
+            <div id="uvm-sec-chats" class="hidden border-t border-zinc-800/90 p-4 space-y-2.5 bg-card/60"></div>
           </div>
         </div>`;
 
@@ -591,57 +619,199 @@
         <button type="button" onclick="openDeleteUserModal('${esc(u.id)}')" class="px-3.5 py-2.5 rounded-xl bg-red-950/70 border border-red-500/45 hover:bg-red-600 text-red-300 hover:text-white text-xs font-bold transition" title="Delete User">Delete</button>`;
 
       document.getElementById('uvm-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
 
-      const filesGrid = document.getElementById('uvm-files-grid');
-      const filesStatus = document.getElementById('uvm-files-status');
-      const candidates = new Map();
-      if (u.id_card_path) candidates.set(u.id_card_path, 'National ID Card');
-      if (u.license_path) candidates.set(u.license_path, 'Driving License');
-      if (u.selfie_path) candidates.set(u.selfie_path, 'Live Selfie');
+    function closeUvmDetail() {
+      document.getElementById('uvm-detail-modal').classList.add('hidden');
+    }
 
-      let listErr = null;
-      try {
-        const { data: listed, error: lErr } = await sb.storage.from('kyc-docs').list(u.id);
-        if (lErr) listErr = lErr.message;
-        else if (Array.isArray(listed)) {
-          listed.forEach(item => {
-            if (!item || !item.name || item.name === '.emptyFolderPlaceholder') return;
-            const full = u.id + '/' + item.name;
-            if (!candidates.has(full)) {
-              const low = full.toLowerCase();
-              const lbl = low.includes('id_card') ? 'National ID Card' : low.includes('license') ? 'Driving License' : low.includes('selfie') ? 'Live Selfie' : item.name;
-              candidates.set(full, lbl);
-            }
-          });
+    const uvmLoaded = {};
+    async function toggleUvmSection(section) {
+      const panel = document.getElementById('uvm-sec-' + section);
+      const chev = document.getElementById('uvm-chev-' + section);
+      if (!panel) return;
+      const willOpen = panel.classList.contains('hidden');
+      // Accordion: close other panels cleanly
+      ['info', 'bookings', 'chats'].forEach(k => {
+        const p = document.getElementById('uvm-sec-' + k);
+        const c = document.getElementById('uvm-chev-' + k);
+        if (p) p.classList.add('hidden');
+        if (c) c.classList.remove('rotate-180');
+      });
+      if (!willOpen) return;
+      panel.classList.remove('hidden');
+      if (chev) chev.classList.add('rotate-180');
+
+      const u = state.profiles.find(p => p.id === state.modalUserId);
+      if (!u) return;
+      const key = u.id + ':' + section;
+      if (uvmLoaded[key]) return;
+
+      const isOwner = u.active_mode === 'owner';
+      if (section === 'info') {
+        const skip = new Set(['id', 'display_name', 'phone', 'active_mode', 'role', 'verification_status', 'created_at', 'updated_at', 'id_card_path', 'license_path', 'selfie_path']);
+        const extraRows = Object.entries(u)
+          .filter(([k, v]) => !skip.has(k) && v !== null && v !== undefined && String(v).trim() !== '')
+          .map(([k, v]) => `<div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase tracking-wider text-zinc-500">${esc(k.replace(/_/g, ' '))}</div><div class="text-xs font-semibold text-white mt-1 break-words">${esc(v)}</div></div>`)
+          .join('');
+        const ownedBikes = userOwnedBikes(u.id);
+        panel.innerHTML = `
+          <div class="bg-panel border border-gold-500/35 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] uppercase tracking-wider text-gold-400 font-bold">Unique User ID (UID)</div>
+              <div class="text-xs font-mono text-white mt-0.5 break-all">${esc(u.id)}</div>
+            </div>
+            <button type="button" onclick="copyText('${esc(u.id)}','UID')" class="px-3 py-1.5 rounded-lg bg-card border border-zinc-700 hover:border-gold-500 text-xs font-bold text-gold-400 shrink-0">Copy UID</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Full Name (ID)</div><div class="font-semibold text-white mt-1">${esc(u.display_name || '—')}</div></div>
+            <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Phone</div><div class="font-semibold text-white mt-1">${esc(u.phone || '—')}</div></div>
+            <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Access Roles</div><div class="font-semibold text-white mt-1">${bucket(u.verification_status) === 'verified' ? 'Rider &amp; Owner (Single Account)' : (isOwner ? 'Owner (Pending Dual Access)' : 'Rider (Unlocks Owner on Verify)')}</div></div>
+            <div class="bg-panel border border-zinc-800 rounded-xl p-3"><div class="text-[10px] uppercase text-zinc-500">Registered At</div><div class="font-semibold text-white mt-1">${esc(fmtDateTime(u.created_at))}</div></div>
+            ${extraRows}
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-300">KYC Documents</div>
+              <span id="uvm-files-status" class="text-[10px] text-zinc-400">Loading…</span>
+            </div>
+            <div id="uvm-files-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div class="col-span-full bg-panel border border-zinc-800 rounded-xl p-4 text-center text-xs text-zinc-400">Fetching files…</div>
+            </div>
+          </div>
+          <div>
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-300 mb-2">Bikes Listed (${ownedBikes.length})</div>
+            <div class="space-y-2">
+              ${ownedBikes.length ? ownedBikes.map(b => `
+                <div class="bg-panel border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    ${b.image_url ? `<img src="${esc(b.image_url)}" alt="${esc(b.title || 'Bike')}" class="w-10 h-10 rounded-lg object-cover border border-zinc-700 shrink-0 cursor-pointer" onclick="openLightbox('${esc(b.title || 'Bike Photo')}','${esc(b.image_url)}')" />` : `<div class="w-10 h-10 rounded-lg bg-card border border-zinc-800 flex items-center justify-center text-zinc-500 shrink-0"><i data-lucide="bike" class="w-4 h-4"></i></div>`}
+                    <div class="min-w-0">
+                      <div class="font-bold text-white text-xs truncate">${esc(b.title || 'Scooter')}</div>
+                      <div class="text-[11px] text-zinc-400 truncate">${esc(b.plate_number || '—')} · MVR ${Number(b.daily_price || 0).toLocaleString()}/day</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    ${statusPill(b.status)}
+                    ${bucket(b.status) !== 'verified' ? `<button type="button" onclick="setBikeStatus('${esc(b.id)}','approved')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Approve</button>` : `<button type="button" onclick="setBikeStatus('${esc(b.id)}','suspended')" class="px-2 py-1 rounded-lg bg-red-950 border border-red-500/40 text-red-300 text-[10px] font-bold">Suspend</button>`}
+                  </div>
+                </div>`).join('') : `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-3 text-center text-xs text-zinc-400">No bikes listed yet.</div>`}
+            </div>
+          </div>`;
+        if (window.lucide) lucide.createIcons();
+        uvmLoaded[key] = true;
+
+        const filesGrid = document.getElementById('uvm-files-grid');
+        const filesStatus = document.getElementById('uvm-files-status');
+        const candidates = new Map();
+        if (u.id_card_path) candidates.set(u.id_card_path, 'National ID Card');
+        if (u.license_path) candidates.set(u.license_path, 'Driving License');
+        if (u.selfie_path) candidates.set(u.selfie_path, 'Live Selfie');
+        let listErr = null;
+        try {
+          const { data: listed, error: lErr } = await sb.storage.from('kyc-docs').list(u.id);
+          if (lErr) listErr = lErr.message;
+          else if (Array.isArray(listed)) {
+            listed.forEach(item => {
+              if (!item || !item.name || item.name === '.emptyFolderPlaceholder') return;
+              const full = u.id + '/' + item.name;
+              if (!candidates.has(full)) candidates.set(full, item.name);
+            });
+          }
+        } catch (e) { listErr = e.message; }
+        const entries = Array.from(candidates.entries());
+        if (!entries.length) {
+          filesStatus.textContent = '0 files';
+          filesGrid.innerHTML = `<div class="col-span-full bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No KYC files uploaded yet.${listErr ? ` (${esc(listErr)})` : ''}</div>`;
+          return;
         }
-      } catch (e) { listErr = e.message; }
-
-      if (state.modalUserId !== userId) return;
-      const entries = Array.from(candidates.entries());
-      if (!entries.length) {
-        filesStatus.textContent = '0 files';
-        filesGrid.innerHTML = `<div class="col-span-full bg-panel border border-dashed border-zinc-700 rounded-2xl p-6 text-center text-xs text-zinc-400">No images or files uploaded for this user yet.${listErr ? `<div class="text-[10px] text-amber-400 mt-1">${esc(listErr)}</div>` : ''}</div>`;
-        return;
+        const cards = await Promise.all(entries.map(async ([path, label]) => {
+          const { data: signed, error: sErr } = await sb.storage.from('kyc-docs').createSignedUrl(path, 3600);
+          const url = signed?.signedUrl || '';
+          const isImg = /\.(jpg|jpeg|png|webp|gif|bmp|heic)$/i.test(path);
+          if (sErr || !url) return `<div class="bg-panel border border-red-500/30 rounded-xl p-3 text-xs"><div class="font-bold text-white">${esc(label)}</div><div class="text-[10px] text-red-300 mt-1">${esc(sErr?.message || 'Error')}</div></div>`;
+          return `<div class="bg-panel border border-zinc-800 rounded-xl overflow-hidden flex flex-col">
+            ${isImg ? `<button type="button" onclick="openLightbox('${esc(label)}','${esc(url)}')" class="w-full h-28 bg-black overflow-hidden block"><img src="${esc(url)}" alt="${esc(label)}" class="w-full h-full object-cover" /></button>` : `<div class="w-full h-28 bg-black/60 flex items-center justify-center text-zinc-300 text-xs">📄</div>`}
+            <div class="p-2 flex items-center justify-between gap-2"><span class="text-[10px] font-bold text-white truncate">${esc(label)}</span><a href="${esc(url)}" target="_blank" rel="noopener" class="text-[10px] font-bold text-gold-400 hover:underline shrink-0">Open</a></div>
+          </div>`;
+        }));
+        filesStatus.textContent = `${entries.length} file${entries.length === 1 ? '' : 's'}`;
+        filesGrid.innerHTML = cards.join('');
+      } else if (section === 'bookings') {
+        const userBks = userBookingHistory(u.id);
+        panel.innerHTML = userBks.length ? userBks.map(bk => {
+          const bkBike = state.bikes.find(b => b.id === bk.motorcycle_id || b.id === bk.bike_id);
+          const asOwner = bk.owner_id === u.id;
+          const otherId = asOwner ? bk.renter_id : bk.owner_id;
+          const otherProf = state.profiles.find(p => p.id === otherId);
+          const bkCode = '#' + String(bk.id || '').slice(0, 6).toUpperCase();
+          return `<div class="bg-panel border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-mono text-xs font-extrabold text-gold-400">${esc(bkCode)}</span>
+                <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${asOwner ? 'bg-gold-500/15 text-gold-400' : 'bg-sky-500/15 text-sky-400'}">${asOwner ? 'As Owner' : 'As Rider'}</span>
+              </div>
+              <div class="font-bold text-white text-xs mt-1 truncate">${esc(bkBike?.title || 'Motorcycle')}</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">${asOwner ? 'Rider' : 'Owner'}: <span class="text-zinc-200 font-semibold">${esc(otherProf?.display_name || 'User')}</span> · ${esc(fmtDate(bk.created_at))} · MVR ${Number(bk.total_price || bk.total || bk.amount || 0).toLocaleString()}</div>
+            </div>
+            ${statusPill(bk.status)}
+          </div>`;
+        }).join('') : `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No bookings recorded yet.</div>`;
+        uvmLoaded[key] = true;
+      } else if (section === 'chats') {
+        const userBks = userBookingHistory(u.id);
+        const bkIds = userBks.map(b => b.id).filter(Boolean);
+        panel.innerHTML = `<div class="text-center text-xs text-zinc-400 py-3">Loading chat history…</div>`;
+        if (!bkIds.length) {
+          panel.innerHTML = `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No chats yet.</div>`;
+          uvmLoaded[key] = true;
+          return;
+        }
+        const { data: msgs, error: mErr } = await sb
+          .from('booking_messages')
+          .select('id, booking_id, sender_id, body, created_at')
+          .in('booking_id', bkIds)
+          .order('created_at', { ascending: true });
+        if (mErr) {
+          panel.innerHTML = `<div class="bg-panel border border-amber-500/30 rounded-xl p-3 text-xs text-amber-300">Unable to load chats: ${esc(mErr.message)}</div>`;
+          return;
+        }
+        if (!msgs || !msgs.length) {
+          panel.innerHTML = `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-4 text-center text-xs text-zinc-400">No messages sent yet.</div>`;
+          uvmLoaded[key] = true;
+          return;
+        }
+        const byBk = {};
+        msgs.forEach(m => { if (!byBk[m.booking_id]) byBk[m.booking_id] = []; byBk[m.booking_id].push(m); });
+        const profMap = Object.fromEntries(state.profiles.map(p => [p.id, p]));
+        panel.innerHTML = Object.entries(byBk).map(([bid, list]) => {
+          const bk = userBks.find(x => x.id === bid);
+          const bkBike = bk ? state.bikes.find(b => b.id === bk.motorcycle_id || b.id === bk.bike_id) : null;
+          const bkCode = '#' + String(bid || '').slice(0, 6).toUpperCase();
+          return `<div class="bg-panel border border-zinc-800 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-zinc-800 text-[11px] font-bold text-white">
+              <span class="truncate"><span class="font-mono text-gold-400">${esc(bkCode)}</span> · ${esc(bkBike?.title || 'Booking Chat')}</span>
+              <span class="text-[10px] text-zinc-500 shrink-0">${list.length} msg${list.length === 1 ? '' : 's'}</span>
+            </div>
+            <div class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+              ${list.map(m => {
+                const isTarget = m.sender_id === u.id;
+                const sName = profMap[m.sender_id]?.display_name || (isTarget ? (u.display_name || 'User') : 'Other Party');
+                const isSenderOwner = bk && m.sender_id === bk.owner_id;
+                return `<div class="rounded-lg px-2.5 py-2 text-xs ${isTarget ? 'bg-gold-500/10 border border-gold-500/25' : 'bg-card border border-zinc-800'}">
+                  <div class="flex items-center justify-between gap-2 mb-0.5">
+                    <span class="font-bold text-[10px] ${isSenderOwner ? 'text-gold-400' : 'text-sky-400'}">${esc(sName)} (${isSenderOwner ? 'Owner' : 'Rider'})</span>
+                    <span class="text-[9px] text-zinc-500 shrink-0">${esc(fmtDateTime(m.created_at))}</span>
+                  </div>
+                  <div class="text-zinc-100 break-words">${esc(m.body || '')}</div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+        }).join('');
+        uvmLoaded[key] = true;
       }
-
-      const cards = await Promise.all(entries.map(async ([path, label]) => {
-        const { data: signed, error: sErr } = await sb.storage.from('kyc-docs').createSignedUrl(path, 3600);
-        const url = signed?.signedUrl || '';
-        const isImg = /\.(jpg|jpeg|png|webp|gif|bmp|heic)$/i.test(path);
-        if (sErr || !url) {
-          return `<div class="bg-panel border border-red-500/30 rounded-2xl p-3 text-xs"><div class="font-bold text-white">${esc(label)}</div><div class="text-[10px] text-red-300 mt-1">${esc(sErr?.message || 'Unable to sign URL')}</div></div>`;
-        }
-        return `<div class="bg-panel border border-zinc-800 rounded-2xl overflow-hidden flex flex-col">
-          ${isImg
-            ? `<button type="button" onclick="openLightbox('${esc(label)}','${esc(url)}')" class="w-full h-36 bg-black overflow-hidden block"><img src="${esc(url)}" alt="${esc(label)}" class="w-full h-full object-cover hover:scale-105 transition" /></button>`
-            : `<div class="w-full h-36 bg-black/60 flex items-center justify-center text-zinc-300 text-xs">📄 ${esc(path.split('/').pop())}</div>`}
-          <div class="p-2 flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-white truncate">${esc(label)}</span><a href="${esc(url)}" target="_blank" rel="noopener" class="text-[10px] font-bold text-gold-400 hover:underline shrink-0">Open</a></div>
-        </div>`;
-      }));
-
-      if (state.modalUserId !== userId) return;
-      filesStatus.textContent = `${entries.length} file${entries.length === 1 ? '' : 's'}`;
-      filesGrid.innerHTML = cards.join('');
     }
 
     // =========================================================================
@@ -853,6 +1023,191 @@
     // =========================================================================
     // PHASE 2: USERS (RIDERS) & OWNERS DIRECTORY
     // =========================================================================
+    const CLOSED_BK_STATUSES = ['completed', 'cancelled', 'rejected', 'force_closed'];
+    const isBkClosed = st => CLOSED_BK_STATUSES.includes(String(st || '').toLowerCase());
+    const parseAdminNotice = body => {
+      const txt = String(body || '');
+      const m = txt.match(/^\[ADMIN NOTICE\s*[—-]\s*(FORCE CLOSED|FORCE OPENED)(?:\s*(?:→|->)\s*([^\]]+))?\]\s*([\s\S]*)$/i);
+      if (!m) return null;
+      return { action: /CLOSED/i.test(m[1]) ? 'close' : 'open', targetStatus: (m[2] || '').trim(), reason: (m[3] || '').trim() };
+    };
+    const bkStatusDot = bk => {
+      const ov = String(bk.admin_override_action || '').toLowerCase();
+      const st = String(bk.status || '').toLowerCase();
+      if (ov === 'close' || st === 'force_closed') return 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.85)]';
+      if (st === 'active' || st === 'confirmed' || st === 'approved') return 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]';
+      if (st === 'awaiting_payment' || st === 'pending') return 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.75)]';
+      if (st === 'cancelled' || st === 'rejected') return 'bg-red-400';
+      return 'bg-zinc-500';
+    };
+
+    function openSplitUser(uid, mode) {
+      state.selectedUserId = uid;
+      state.modalUserId = uid;
+      state.userBkFilter = 'all';
+      const root = document.getElementById('main-view');
+      if (root) renderUsersDirectory(root, mode || (state.tab === 'owners' ? 'owner' : 'rider'));
+    }
+    function closeSplitUser(mode) {
+      state.selectedUserId = null;
+      const root = document.getElementById('main-view');
+      if (root) renderUsersDirectory(root, mode || (state.tab === 'owners' ? 'owner' : 'rider'));
+    }
+
+    function toggleSplitSec(sec) {
+      const panel = document.getElementById('sp-sec-' + sec);
+      const chev = document.getElementById('sp-chev-' + sec);
+      if (!panel) return;
+      const willOpen = panel.classList.contains('hidden');
+      ['info', 'history'].forEach(k => {
+        const p = document.getElementById('sp-sec-' + k);
+        const c = document.getElementById('sp-chev-' + k);
+        if (p) p.classList.add('hidden');
+        if (c) c.classList.remove('rotate-180');
+      });
+      if (willOpen) {
+        panel.classList.remove('hidden');
+        if (chev) chev.classList.add('rotate-180');
+      }
+    }
+
+    function setSplitBkFilter(f) {
+      state.userBkFilter = f;
+      const u = state.profiles.find(p => p.id === state.selectedUserId);
+      const sec = document.getElementById('sp-sec-history');
+      if (u && sec) sec.innerHTML = renderSplitBookingCardsHtml(u);
+    }
+
+    function renderSplitBookingCardsHtml(u) {
+      const allBks = userBookingHistory(u.id);
+      const openCount = allBks.filter(b => !isBkClosed(b.status)).length;
+      const closedCount = allBks.filter(b => isBkClosed(b.status)).length;
+      const filtered = allBks.filter(b => {
+        if (state.userBkFilter === 'open') return !isBkClosed(b.status);
+        if (state.userBkFilter === 'closed') return isBkClosed(b.status);
+        return true;
+      });
+      const pillBtn = (k, lbl, cnt) =>
+        `<button type="button" onclick="setSplitBkFilter('${k}')" class="px-2.5 py-1 rounded-full text-[10px] font-bold transition ${state.userBkFilter === k ? 'bg-gold-500 text-black' : 'bg-panel border border-zinc-800 text-zinc-400 hover:text-white'}">${lbl} (${cnt})</button>`;
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex gap-1.5">
+            ${pillBtn('all', 'All', allBks.length)}
+            ${pillBtn('open', 'Open', openCount)}
+            ${pillBtn('closed', 'Closed', closedCount)}
+          </div>
+          <div class="hidden sm:flex items-center gap-2 text-[9px] text-zinc-500">
+            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>
+            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Pending</span>
+            <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>Admin</span>
+          </div>
+        </div>
+        ${filtered.length ? `
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            ${filtered.map(bk => {
+              const code = '#' + String(bk.id || '').slice(0, 6).toUpperCase();
+              const msgCnt = state.msgCounts[bk.id];
+              return `<button type="button" onclick="openTvBookingModal('${esc(bk.id)}','booking')" class="group text-left bg-panel hover:bg-zinc-800/90 border border-zinc-800 hover:border-gold-500 rounded-xl p-3 transition active:scale-95">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${bkStatusDot(bk)}"></span><span class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">ID</span></span>
+                  <span id="sp-msg-${esc(bk.id)}" class="text-[10px] text-emerald-400 font-bold">💬 ${msgCnt !== undefined ? msgCnt : '·'}</span>
+                </div>
+                <div class="font-mono text-sm font-black text-gold-400 group-hover:text-gold-300 mt-1">${esc(code)}</div>
+                <div class="text-[11px] text-zinc-300 mt-1 flex items-center gap-1"><span class="opacity-70">📅</span><span class="truncate">${esc(fmtDate(bk.start_at || bk.starts_at || bk.created_at))}</span></div>
+              </button>`;
+            }).join('')}
+          </div>
+        ` : `<div class="text-center text-xs text-zinc-500 py-4">No ${state.userBkFilter} bookings.</div>`}`;
+    }
+
+    async function hydrateSplitMessageCounts(u) {
+      const bks = userBookingHistory(u.id);
+      const bkIds = bks.map(b => b.id).filter(Boolean);
+      if (!bkIds.length) return;
+      try {
+        const { data: msgs, error } = await sb.from('booking_messages').select('booking_id').in('booking_id', bkIds);
+        if (error || !msgs) return;
+        bkIds.forEach(id => { state.msgCounts[id] = 0; });
+        msgs.forEach(m => { state.msgCounts[m.booking_id] = (state.msgCounts[m.booking_id] || 0) + 1; });
+        bkIds.forEach(id => {
+          const el = document.getElementById('sp-msg-' + id);
+          if (el) el.textContent = '💬 ' + (state.msgCounts[id] || 0);
+        });
+      } catch (_) {}
+    }
+
+    async function hydrateSplitUserInfo(u) {
+      const el = document.getElementById('sp-sec-info');
+      if (!el) return;
+      const isOwner = u.active_mode === 'owner';
+      const skip = new Set(['id','display_name','phone','active_mode','role','verification_status','created_at','updated_at','id_card_path','license_path','selfie_path']);
+      const extraRows = Object.entries(u)
+        .filter(([k, v]) => !skip.has(k) && v !== null && v !== undefined && String(v).trim() !== '')
+        .map(([k, v]) => `<div class="bg-panel border border-zinc-800 rounded-xl p-2.5"><div class="text-[10px] uppercase text-zinc-500">${esc(k.replace(/_/g,' '))}</div><div class="text-xs font-semibold text-white mt-0.5 break-words">${esc(v)}</div></div>`).join('');
+      const ownedBikes = userOwnedBikes(u.id);
+      el.innerHTML = `
+        <div class="bg-panel border border-gold-500/35 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0"><div class="text-[10px] uppercase text-gold-400 font-bold">Unique User ID (UID)</div><div class="text-xs font-mono text-white mt-0.5 break-all">${esc(u.id)}</div></div>
+          <button type="button" onclick="copyText('${esc(u.id)}','UID')" class="px-3 py-1.5 rounded-lg bg-card border border-zinc-700 hover:border-gold-500 text-xs font-bold text-gold-400 shrink-0">Copy UID</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div class="bg-panel border border-zinc-800 rounded-xl p-2.5"><div class="text-[10px] uppercase text-zinc-500">Full Name</div><div class="font-semibold text-white mt-0.5">${esc(u.display_name || '—')}</div></div>
+          <div class="bg-panel border border-zinc-800 rounded-xl p-2.5"><div class="text-[10px] uppercase text-zinc-500">Phone</div><div class="font-semibold text-white mt-0.5">${esc(u.phone || '—')}</div></div>
+          <div class="bg-panel border border-zinc-800 rounded-xl p-2.5"><div class="text-[10px] uppercase text-zinc-500">Access Roles</div><div class="font-semibold text-white mt-0.5">${bucket(u.verification_status) === 'verified' ? 'Rider &amp; Owner' : (isOwner ? 'Owner (Pending)' : 'Rider')}</div></div>
+          <div class="bg-panel border border-zinc-800 rounded-xl p-2.5"><div class="text-[10px] uppercase text-zinc-500">Registered At</div><div class="font-semibold text-white mt-0.5">${esc(fmtDateTime(u.created_at))}</div></div>
+          ${extraRows}
+        </div>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-zinc-400"><span>KYC Files</span><span id="sp-kyc-st" class="font-normal text-zinc-500">Loading…</span></div>
+          <div id="sp-kyc-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">Bikes Listed (${ownedBikes.length})</div>
+          ${ownedBikes.length ? ownedBikes.map(bk => `
+            <div class="bg-panel border border-zinc-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${bk.image_url ? `<img src="${esc(bk.image_url)}" class="w-10 h-10 rounded-lg object-cover border border-zinc-700 shrink-0" />` : `<div class="w-10 h-10 rounded-lg bg-card border border-zinc-700 flex items-center justify-center shrink-0 text-sm">🛵</div>`}
+                <div class="min-w-0"><div class="font-bold text-white text-xs truncate">${esc(bk.title || 'Motorcycle')}</div><div class="text-[10px] text-zinc-400 truncate">${esc(bk.plate_number || '—')} · MVR ${Number(bk.daily_rate || bk.price_per_day || 0).toLocaleString()}/day</div></div>
+              </div>
+              ${statusPill(bk.status || 'pending')}
+            </div>`).join('') : `<div class="bg-panel border border-dashed border-zinc-700 rounded-xl p-3 text-center text-[11px] text-zinc-400">No bikes submitted yet.</div>`}
+        </div>`;
+
+      const kycSt = document.getElementById('sp-kyc-st');
+      const kycGrid = document.getElementById('sp-kyc-grid');
+      const entries = [['National ID', u.id_card_path], ['Driving License', u.license_path], ['Live Selfie', u.selfie_path]].filter(([, p]) => !!p);
+      if (!entries.length) {
+        if (kycSt) kycSt.textContent = '0 files';
+        if (kycGrid) kycGrid.innerHTML = `<div class="col-span-full bg-panel border border-dashed border-zinc-700 rounded-xl p-3 text-center text-[11px] text-zinc-400">No KYC photos uploaded yet.</div>`;
+        return;
+      }
+      const cards = await Promise.all(entries.map(async ([label, path]) => {
+        const { data, error } = await sb.storage.from('kyc-docs').createSignedUrl(path, 3600);
+        if (error || !data?.signedUrl) {
+          return `<div class="bg-panel border border-zinc-800 rounded-xl p-2.5 text-[11px]"><div class="font-bold text-white">${esc(label)}</div><div class="text-red-400 text-[10px] mt-1">Preview unavailable</div></div>`;
+        }
+        const url = data.signedUrl;
+        const isImg = /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(path);
+        return `<div class="bg-panel border border-zinc-800 rounded-xl overflow-hidden">
+          ${isImg ? `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" class="w-full h-24 object-cover bg-black" /></a>` : `<div class="h-24 flex items-center justify-center bg-black/50 text-2xl">📄</div>`}
+          <div class="p-2 flex items-center justify-between gap-2"><span class="text-[10px] font-bold text-white truncate">${esc(label)}</span><a href="${esc(url)}" target="_blank" rel="noopener" class="text-[10px] font-bold text-gold-400 hover:underline shrink-0">Open</a></div>
+        </div>`;
+      }));
+      if (kycSt) kycSt.textContent = `${entries.length} file${entries.length === 1 ? '' : 's'}`;
+      if (kycGrid) kycGrid.innerHTML = cards.join('');
+    }
+
+    async function setUserVerifAndRefresh(userId, newStatus) {
+      const { error } = await sb.from('profiles').update({ verification_status: newStatus }).eq('id', userId);
+      if (error) { toast('Update failed: ' + error.message, 'err'); return; }
+      toast('User marked ' + newStatus);
+      await refreshAll(false);
+    }
+
+    // =========================================================================
+    // PHASE 2: USERS (RIDERS) & OWNERS DIRECTORY — SPLIT SIDE-PANEL UX
+    // =========================================================================
     function renderUsersDirectory(root, mode) {
       const all = state.profiles.filter(p => p.role !== 'admin' && (mode === 'owner' ? isOwnerAccount(p) : true));
       const counts = {
@@ -867,45 +1222,569 @@
         if (!q) return true;
         return [u.display_name, u.phone, u.id, shortUid(u)].some(v => String(v || '').toLowerCase().includes(q));
       });
+      const selected = state.selectedUserId ? all.find(u => u.id === state.selectedUserId) : null;
+      if (state.selectedUserId && !selected) state.selectedUserId = null;
+
       const pill = (k, lbl) => `<button type="button" onclick="state.userFilter='${k}';render()" class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition ${state.userFilter === k ? 'bg-gold-500 border-gold-500 text-black' : 'bg-card border-zinc-800 text-zinc-300 hover:text-white'}">${lbl} (${counts[k]})</button>`;
+      const dotClr = st => bucket(st) === 'verified' ? 'bg-emerald-400' : (bucket(st) === 'pending' ? 'bg-blue-400' : 'bg-zinc-500');
+
+      let panelHtml = '';
+      if (selected) {
+        const bks = userBookingHistory(selected.id);
+        const owned = userOwnedBikes(selected.id);
+        const st = bucket(selected.verification_status);
+        panelHtml = `
+          <section id="profile-pane" class="slide-in-right flex-1 min-w-0 bg-card border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl">
+            <div class="px-4 sm:px-5 py-4 border-b border-zinc-800 flex items-start justify-between gap-3 bg-panel/60">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-2xl bg-gold-500 text-black font-black flex items-center justify-center shrink-0">${esc(initials(selected.display_name))}</div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-sm sm:text-base font-extrabold text-white truncate">${esc(selected.display_name || 'Unnamed User')}</h3>
+                    ${statusPill(selected.verification_status)}
+                  </div>
+                  <div class="text-[11px] text-zinc-400 font-mono mt-0.5">${esc(shortUid(selected))}</div>
+                </div>
+              </div>
+              <button type="button" onclick="closeSplitUser('${mode}')" class="w-8 h-8 rounded-full bg-card border border-zinc-700 text-zinc-300 hover:text-white shrink-0" title="Close side panel">✕</button>
+            </div>
+            <div class="p-4 sm:p-5 space-y-3 max-h-[68vh] overflow-y-auto">
+              <!-- Information Accordion -->
+              <div class="bg-panel border border-zinc-800 rounded-2xl overflow-hidden">
+                <button type="button" onclick="toggleSplitSec('info')" class="w-full text-left hover:bg-zinc-800/60 p-3.5 flex items-center justify-between gap-2.5 transition">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-gold-500/15 border border-gold-500/35 text-gold-400 flex items-center justify-center shrink-0">🪪</div>
+                    <div class="min-w-0"><div class="text-sm font-extrabold text-white">Information</div><div class="text-[11px] text-zinc-400 truncate">UID, KYC files &amp; ${owned.length} bike${owned.length === 1 ? '' : 's'}</div></div>
+                  </div>
+                  <svg id="sp-chev-info" class="w-4 h-4 text-zinc-400 transition-transform duration-200 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="sp-sec-info" class="hidden border-t border-zinc-800 p-3.5 space-y-3 bg-card/50">Loading information…</div>
+              </div>
+              <!-- Unified Bookings & Chat Accordion -->
+              <div class="bg-panel border border-zinc-800 rounded-2xl overflow-hidden">
+                <button type="button" onclick="toggleSplitSec('history')" class="w-full text-left hover:bg-zinc-800/60 p-3.5 flex items-center justify-between gap-2.5 transition">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-400 flex items-center justify-center shrink-0">📋</div>
+                    <div class="min-w-0"><div class="text-sm font-extrabold text-white">Bookings &amp; Chat</div><div class="text-[11px] text-zinc-400 truncate">Tap any card for timeline, chat &amp; Force override</div></div>
+                  </div>
+                  <span class="flex items-center gap-2 shrink-0">
+                    <span class="px-2 py-0.5 rounded-full bg-card border border-zinc-700 text-[10px] font-bold text-white">${bks.length}</span>
+                    <svg id="sp-chev-history" class="w-4 h-4 text-zinc-400 transition-transform duration-200 rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                  </span>
+                </button>
+                <div id="sp-sec-history" class="border-t border-zinc-800 p-3.5 bg-card/50">${renderSplitBookingCardsHtml(selected)}</div>
+              </div>
+            </div>
+            <div class="px-4 sm:px-5 py-3.5 border-t border-zinc-800 bg-panel/60 flex flex-wrap gap-2">
+              ${st !== 'verified' ? `<button type="button" onclick="setUserVerifAndRefresh('${esc(selected.id)}','verified')" class="flex-1 min-w-[110px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition">Approve / Verify</button>` : ''}
+              ${st !== 'pending' ? `<button type="button" onclick="setUserVerifAndRefresh('${esc(selected.id)}','pending')" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition">Pending</button>` : ''}
+              <button type="button" onclick="setUserVerifAndRefresh('${esc(selected.id)}','rejected')" class="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition">Reject</button>
+              <button type="button" onclick="setUserVerifAndRefresh('${esc(selected.id)}','suspended')" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-bold transition">Suspend</button>
+              <button type="button" onclick="openDeleteUserModal('${esc(selected.id)}')" class="px-3 py-2 rounded-xl bg-red-950/70 hover:bg-red-600 border border-red-500/45 text-red-300 hover:text-white text-xs font-bold transition">Delete</button>
+            </div>
+          </section>`;
+      }
 
       root.innerHTML = `
         <div class="fade-in space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-xl font-extrabold text-white">${mode === 'owner' ? 'Registered Bike Owners' : 'Registered Riders'}</h2>
-              <p class="text-xs text-zinc-400">One verified account unlocks both <strong>Rider &amp; Owner</strong> modes. Tap <strong>Inspect &amp; Verify</strong> to see KYC files, listed bikes, and booking history.</p>
+              <p class="text-xs text-zinc-400">Tap <strong>Details</strong> to open the side panel, then tap any <strong>Booking ID</strong> mini card for timeline, chat &amp; Force controls.</p>
             </div>
             <input id="usr-search" type="text" value="${esc(state.userSearch)}" placeholder="Search name, UID, phone..." class="bg-card border border-zinc-800 focus:border-gold-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none min-w-[210px]" />
           </div>
           <div class="flex flex-wrap gap-2">${pill('all','All')}${pill('pending','Pending')}${pill('verified','Verified')}${pill('unverified','Unverified')}</div>
-          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            ${filtered.length ? filtered.map(u => {
-              const docs = [u.id_card_path, u.license_path, u.selfie_path].filter(Boolean).length;
-              return `<div class="bg-card border border-zinc-800 hover:border-gold-500/40 rounded-2xl p-4 space-y-3 transition">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-11 h-11 rounded-full ${mode === 'owner' ? 'bg-gold-500 text-black' : 'bg-sky-500/20 text-sky-300'} flex items-center justify-center font-black shrink-0">${esc(initials(u.display_name))}</div>
-                    <div class="min-w-0"><div class="font-bold text-white text-sm truncate">${esc(u.display_name || 'Unnamed User')}</div><div class="text-[11px] text-zinc-400 truncate">${esc(u.phone || 'No phone')}</div></div>
-                  </div>
-                  ${statusPill(u.verification_status)}
-                </div>
-                <div class="flex items-center justify-between bg-panel border border-zinc-800 rounded-xl px-3 py-2 text-[11px]">
-                  <span class="font-mono text-zinc-200">${esc(shortUid(u))}</span>
-                  <button type="button" onclick="copyText('${esc(u.id)}','UID')" class="text-gold-400 font-bold hover:underline">Copy UID</button>
-                </div>
-                <div class="flex items-center justify-between text-[11px] text-zinc-400"><span>${userOwnedBikes(u.id).length} bike${userOwnedBikes(u.id).length === 1 ? '' : 's'} · ${userBookingHistory(u.id).length} booking${userBookingHistory(u.id).length === 1 ? '' : 's'}</span><span>${docs ? docs + '/3 KYC files' : 'Joined ' + esc(fmtDate(u.created_at))}</span></div>
-                <div class="flex items-center gap-2">
-                  <button type="button" onclick="openVerifModal('${esc(u.id)}')" class="flex-1 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black font-extrabold text-xs transition">Inspect &amp; Verify</button>
-                  <button type="button" onclick="openDeleteUserModal('${esc(u.id)}')" class="px-3 py-2.5 rounded-xl bg-panel border border-red-500/35 hover:bg-red-600 text-red-400 hover:text-white transition flex items-center justify-center shrink-0" title="Delete ${mode === 'owner' ? 'Owner' : 'Rider'}"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                </div>
-              </div>`;
-            }).join('') : `<div class="col-span-full bg-card border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No ${mode === 'owner' ? 'owners' : 'riders'} match this filter.</div>`}
+
+          <div class="flex gap-3 sm:gap-4 items-start">
+            <aside class="panel-anim ${selected ? 'w-[80px] sm:w-[215px] shrink-0' : 'w-full min-w-0'}">
+              <div class="${selected ? 'flex flex-col gap-2' : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4'}">
+                ${filtered.length ? filtered.map(u => {
+                  if (selected) {
+                    const active = u.id === selected.id;
+                    return `<button type="button" onclick="openSplitUser('${esc(u.id)}','${mode}')" class="w-full text-left rounded-2xl p-2.5 border transition flex flex-col sm:flex-row items-center gap-2 sm:gap-2.5 ${active ? 'bg-gold-500/15 border-gold-500 shadow-lg shadow-amber-500/10' : 'bg-card border-zinc-800 hover:border-zinc-600'}">
+                      <div class="relative shrink-0">
+                        <div class="w-10 h-10 rounded-full ${active ? 'bg-gold-500 text-black' : 'bg-panel text-zinc-200 border border-zinc-700'} flex items-center justify-center font-black text-xs">${esc(initials(u.display_name))}</div>
+                        <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-card ${dotClr(u.verification_status)}"></span>
+                      </div>
+                      <div class="min-w-0 text-center sm:text-left">
+                        <div class="text-[11px] sm:text-xs font-bold ${active ? 'text-gold-400' : 'text-white'} truncate max-w-[66px] sm:max-w-[135px]">${esc((u.display_name || 'User').split(' ')[0])}<span class="hidden sm:inline"> ${esc((u.display_name || '').split(' ').slice(1).join(' '))}</span></div>
+                        <div class="hidden sm:block text-[10px] font-mono text-zinc-400 truncate">${esc(shortUid(u))}</div>
+                      </div>
+                    </button>`;
+                  }
+                  const docs = [u.id_card_path, u.license_path, u.selfie_path].filter(Boolean).length;
+                  return `<div class="bg-card border border-zinc-800 hover:border-gold-500/40 rounded-2xl p-4 space-y-3 transition">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-11 rounded-full ${mode === 'owner' ? 'bg-gold-500 text-black' : 'bg-sky-500/20 text-sky-300'} flex items-center justify-center font-black shrink-0">${esc(initials(u.display_name))}</div>
+                        <div class="min-w-0"><div class="font-bold text-white text-sm truncate">${esc(u.display_name || 'Unnamed User')}</div><div class="text-[11px] text-zinc-400 truncate">${esc(u.phone || 'No phone')}</div></div>
+                      </div>
+                      ${statusPill(u.verification_status)}
+                    </div>
+                    <div class="flex items-center justify-between bg-panel border border-zinc-800 rounded-xl px-3 py-2 text-[11px]">
+                      <span class="font-mono text-zinc-200">${esc(shortUid(u))}</span>
+                      <button type="button" onclick="copyText('${esc(u.id)}','UID')" class="text-gold-400 font-bold hover:underline">Copy UID</button>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] text-zinc-400"><span>${userOwnedBikes(u.id).length} bike${userOwnedBikes(u.id).length === 1 ? '' : 's'} · ${userBookingHistory(u.id).length} booking${userBookingHistory(u.id).length === 1 ? '' : 's'}</span><span>${docs ? docs + '/3 KYC files' : 'Joined ' + esc(fmtDate(u.created_at))}</span></div>
+                    <div class="flex items-center gap-2">
+                      <button type="button" onclick="openSplitUser('${esc(u.id)}','${mode}')" class="flex-1 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black font-extrabold text-xs transition">Details</button>
+                      <button type="button" onclick="openDeleteUserModal('${esc(u.id)}')" class="px-3 py-2.5 rounded-xl bg-panel border border-red-500/35 hover:bg-red-600 text-red-400 hover:text-white transition flex items-center justify-center shrink-0" title="Delete ${mode === 'owner' ? 'Owner' : 'Rider'}"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                  </div>`;
+                }).join('') : `<div class="col-span-full bg-card border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No ${mode === 'owner' ? 'owners' : 'riders'} match this filter.</div>`}
+              </div>
+            </aside>
+            ${panelHtml}
           </div>
         </div>`;
 
       const inp = document.getElementById('usr-search');
       if (inp) inp.oninput = e => { state.userSearch = e.target.value; renderUsersDirectory(root, mode); const n = document.getElementById('usr-search'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+      if (selected) {
+        hydrateSplitUserInfo(selected);
+        hydrateSplitMessageCounts(selected);
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // FULL-SCREEN TV SWITCH BOOKING & CHAT HISTORY + FORCE CLOSE / OPEN
+    // =========================================================================
+    let activeTvBkId = null;
+    let activeTvTab = 'booking';
+    let activeTvMsgs = [];
+    let pendingForceAction = null;
+    let selectedForceTarget = null;
+    let tvAnimating = false;
+
+    async function fetchTvMessages(bkId) {
+      try {
+        const { data, error } = await sb
+          .from('booking_messages')
+          .select('id, booking_id, sender_id, body, created_at')
+          .eq('booking_id', bkId)
+          .order('created_at', { ascending: true });
+        if (!error && data) {
+          activeTvMsgs = data;
+          state.msgCounts[bkId] = data.length;
+          const cntEl = document.getElementById('sp-msg-' + bkId);
+          if (cntEl) cntEl.textContent = '💬 ' + data.length;
+        } else {
+          activeTvMsgs = [];
+        }
+      } catch (_) {
+        activeTvMsgs = [];
+      }
+    }
+
+    function renderTvBookingContent() {
+      const bk = state.bookings.find(b => b.id === activeTvBkId);
+      if (!bk) return;
+      const rider = state.profiles.find(p => p.id === bk.renter_id);
+      const owner = state.profiles.find(p => p.id === bk.owner_id);
+      const bike = state.bikes.find(b => b.id === bk.motorcycle_id || b.id === bk.bike_id);
+      const closed = isBkClosed(bk.status);
+      const code = '#' + String(bk.id || '').slice(0, 6).toUpperCase();
+      const dateStr = bk.start_at || bk.starts_at || bk.created_at;
+      const amt = Number(bk.total_price || bk.total || bk.amount || 0).toLocaleString();
+
+      // Detect latest admin override (from DB column OR from [ADMIN NOTICE] chat message)
+      const adminMsgs = activeTvMsgs.map(m => ({ ...m, parsed: parseAdminNotice(m.body) })).filter(m => m.parsed);
+      const latestNotice = adminMsgs.length ? adminMsgs[adminMsgs.length - 1] : null;
+      const ovAction = bk.admin_override_action || latestNotice?.parsed?.action || null;
+      const ovReason = bk.admin_override_reason || latestNotice?.parsed?.reason || '';
+
+      document.getElementById('tv-header').innerHTML = `
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono text-base sm:text-lg font-black text-gold-400">${esc(code)}</span>
+            ${statusPill(bk.status)}
+            ${ovAction ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${ovAction === 'close' ? 'bg-red-500/20 text-red-300 border border-red-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">${ovAction === 'close' ? '🔒 Closed by Admin' : '🔓 Reopened by Admin'}</span>` : ''}
+          </div>
+          <div class="text-xs text-zinc-400 mt-0.5">${esc(bike?.title || 'Motorcycle')}${bike?.plate_number ? ' (' + esc(bike.plate_number) + ')' : ''} · ${esc(fmtDate(dateStr))}</div>
+        </div>
+        <button type="button" onclick="closeTvBookingModal()" class="w-9 h-9 rounded-full bg-card border border-zinc-700 hover:border-gold-500 text-zinc-200 hover:text-gold-400 font-bold transition shrink-0" title="Power Off / Close">✕</button>`;
+
+      document.getElementById('tv-tabs').innerHTML = `
+        <div class="flex gap-2">
+          <button type="button" onclick="switchTvBookingTab('booking')" class="px-4 py-2 rounded-xl text-xs font-extrabold transition ${activeTvTab === 'booking' ? 'bg-gold-500 text-black' : 'bg-panel border border-zinc-800 text-zinc-300 hover:text-white'}">📅 Booking History</button>
+          <button type="button" onclick="switchTvBookingTab('chat')" class="px-4 py-2 rounded-xl text-xs font-extrabold transition ${activeTvTab === 'chat' ? 'bg-emerald-500 text-black' : 'bg-panel border border-zinc-800 text-zinc-300 hover:text-white'}">💬 Chat History (${activeTvMsgs.length})</button>
+        </div>
+        ${closed
+          ? `<button type="button" onclick="openForceDialog('open')" class="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/50 text-emerald-300 text-xs font-extrabold transition">🔓 Force Open</button>`
+          : `<button type="button" onclick="openForceDialog('close')" class="px-3.5 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/35 border border-red-500/50 text-red-300 text-xs font-extrabold transition">🔒 Force Close</button>`
+        }`;
+
+      const lockBanner = document.getElementById('tv-lock-banner');
+      if (ovAction && ovReason) {
+        const wasClose = ovAction === 'close';
+        lockBanner.className = `relative z-10 px-4 sm:px-6 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b ${wasClose ? 'bg-red-950/70 border-red-500/40 text-red-200' : 'bg-emerald-950/60 border-emerald-500/35 text-emerald-200'}`;
+        lockBanner.innerHTML = `<span><strong>${wasClose ? '🔒 Locked in Rider & Owner Apps:' : '🔓 Reopened in Rider & Owner Apps:'}</strong> "${esc(ovReason)}"</span><span class="text-[10px] font-mono opacity-75">Admin Override</span>`;
+      } else {
+        lockBanner.className = 'hidden';
+      }
+
+      if (activeTvTab === 'booking') {
+        const timeline = [];
+        if (bk.created_at) timeline.push({ time: fmtDateTime(bk.created_at), title: 'Booking Created', detail: `${rider?.display_name || 'Rider'} requested ${bike?.title || 'Motorcycle'}.`, isAdmin: false });
+        if (bk.payment_status) timeline.push({ time: fmtDateTime(bk.updated_at || bk.created_at), title: 'Payment Status', detail: `Status: ${String(bk.payment_status).replace(/_/g,' ')} (${bk.payment_method || '—'}).`, isAdmin: false });
+        adminMsgs.forEach(m => {
+          timeline.push({
+            time: fmtDateTime(m.created_at),
+            title: m.parsed.action === 'close' ? `Force Closed${m.parsed.targetStatus ? ' → ' + m.parsed.targetStatus : ''}` : `Force Opened${m.parsed.targetStatus ? ' → ' + m.parsed.targetStatus : ''}`,
+            detail: `Reason: "${m.parsed.reason}" (Sent to Rider & Owner)`,
+            isAdmin: true,
+            action: m.parsed.action
+          });
+        });
+        if (!timeline.length) timeline.push({ time: '—', title: 'Status: ' + String(bk.status || 'pending').replace(/_/g,' '), detail: 'Current booking state.', isAdmin: false });
+
+        document.getElementById('tv-content').innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-panel border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase text-zinc-500 font-bold">Rider</div><div class="text-sm font-bold text-white mt-1 truncate">${esc(rider?.display_name || 'Rider')}</div><div class="text-[11px] text-zinc-400 truncate">${esc(rider?.phone || '—')}</div></div>
+            <div class="bg-panel border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase text-zinc-500 font-bold">Owner</div><div class="text-sm font-bold text-white mt-1 truncate">${esc(owner?.display_name || 'Owner')}</div><div class="text-[11px] text-zinc-400 truncate">${esc(owner?.phone || '—')}</div></div>
+            <div class="bg-panel border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase text-zinc-500 font-bold">Amount</div><div class="text-sm font-black text-gold-400 mt-1">MVR ${amt}</div><div class="text-[11px] text-zinc-400">${esc(bk.payment_method || '—')}</div></div>
+            <div class="bg-panel border border-zinc-800 rounded-2xl p-3.5"><div class="text-[10px] uppercase text-zinc-500 font-bold">Payment Status</div><div class="text-sm font-bold text-emerald-400 mt-1 capitalize">${esc(String(bk.payment_status || 'pending').replace(/_/g,' '))}</div><div class="text-[11px] text-zinc-400">${esc(fmtDate(dateStr))}</div></div>
+          </div>
+          <div class="bg-card border border-zinc-800 rounded-2xl p-4 sm:p-5">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-gold-400 mb-3.5">Booking Timeline</div>
+            <div class="space-y-3 border-l-2 border-gold-500/40 pl-4">
+              ${timeline.map(ev => {
+                const isAdm = ev.isAdmin;
+                const dotCls = isAdm ? (ev.action === 'close' ? 'bg-red-500' : 'bg-emerald-400') : 'bg-gold-400';
+                const cardCls = isAdm ? (ev.action === 'close' ? 'bg-red-500/10 border border-red-500/30 rounded-xl p-3 -ml-1' : 'bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 -ml-1') : '';
+                return `<div class="relative ${cardCls}">
+                  <span class="w-2.5 h-2.5 rounded-full ${dotCls} border-2 border-obsidian absolute ${isAdm ? '-left-[19px] top-3.5' : '-left-[22px] top-1'}"></span>
+                  <div class="text-[10px] font-mono text-zinc-500">${esc(ev.time)}${isAdm ? ' · <strong class="text-white">ADMIN AUDIT LOG</strong>' : ''}</div>
+                  <div class="text-sm font-bold ${isAdm ? (ev.action === 'close' ? 'text-red-300' : 'text-emerald-300') : 'text-white'} mt-0.5">${esc(ev.title)}</div>
+                  <div class="text-xs text-zinc-300 mt-0.5">${esc(ev.detail)}</div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+      } else {
+        document.getElementById('tv-content').innerHTML = activeTvMsgs.length ? `
+          <div class="space-y-3">
+            ${activeTvMsgs.map(m => {
+              const notice = parseAdminNotice(m.body);
+              if (notice) {
+                return `<div class="flex justify-center">
+                  <div class="w-full max-w-[92%] rounded-2xl px-4 py-3 border ${notice.action === 'close' ? 'bg-red-950/60 border-red-500/50' : 'bg-emerald-950/60 border-emerald-500/50'}">
+                    <div class="flex items-center justify-between gap-4 text-[10px] mb-1">
+                      <span class="font-extrabold uppercase tracking-wider ${notice.action === 'close' ? 'text-red-300' : 'text-emerald-300'}">🛡️ Admin Official Notice · ${notice.action === 'close' ? 'Force Closed' : 'Force Opened'}${notice.targetStatus ? ' (' + esc(notice.targetStatus) + ')' : ''}</span>
+                      <span class="text-zinc-400 font-mono">${esc(fmtDateTime(m.created_at))}</span>
+                    </div>
+                    <div class="text-sm text-white leading-relaxed">${esc(notice.reason)}</div>
+                  </div>
+                </div>`;
+              }
+              const snd = state.profiles.find(p => p.id === m.sender_id);
+              const isOwner = m.sender_id === bk.owner_id;
+              return `<div class="flex ${isOwner ? 'justify-end' : 'justify-start'}">
+                <div class="max-w-[85%] sm:max-w-[70%] rounded-2xl px-4 py-3 border ${isOwner ? 'bg-gold-500/12 border-gold-500/35' : 'bg-panel border-zinc-800'}">
+                  <div class="flex items-center justify-between gap-4 text-[10px] mb-1">
+                    <span class="font-bold ${isOwner ? 'text-gold-400' : 'text-sky-400'}">${esc(snd?.display_name || (isOwner ? 'Owner' : 'Rider'))} · ${isOwner ? 'Owner' : 'Rider'}</span>
+                    <span class="text-zinc-500 font-mono">${esc(fmtDateTime(m.created_at))}</span>
+                  </div>
+                  <div class="text-sm text-zinc-100 leading-relaxed">${esc(m.body)}</div>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>` : `<div class="bg-card border border-dashed border-zinc-700 rounded-2xl p-8 text-center text-xs text-zinc-400">No chat messages for this booking yet.</div>`;
+      }
+
+      document.getElementById('tv-footer').innerHTML = `
+        <span class="text-[11px] text-zinc-500">Press <strong>Esc</strong> or tap <strong>Close</strong> to switch off</span>
+        <button type="button" onclick="closeTvBookingModal()" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-bold text-white transition">Power Off / Close</button>`;
+    }
+
+    function switchTvBookingTab(tab) {
+      activeTvTab = tab;
+      renderTvBookingContent();
+    }
+
+    async function openTvBookingModal(bookingId, mode) {
+      if (tvAnimating) return;
+      tvAnimating = true;
+      activeTvBkId = bookingId;
+      activeTvTab = mode || 'booking';
+      activeTvMsgs = [];
+      renderTvBookingContent();
+
+      const overlay = document.getElementById('tv-booking-overlay');
+      const screen = document.getElementById('tv-screen');
+      const backdrop = document.getElementById('tv-backdrop');
+      const beam = document.getElementById('tv-beam');
+
+      overlay.classList.remove('hidden');
+      screen.classList.remove('tv-off', 'tv-on');
+      beam.classList.remove('tv-beam-off', 'tv-beam-on');
+      void screen.offsetWidth;
+      void beam.offsetWidth;
+      backdrop.style.opacity = '1';
+      beam.classList.add('tv-beam-on');
+      screen.classList.add('tv-on');
+
+      setTimeout(() => { tvAnimating = false; }, 440);
+      await fetchTvMessages(bookingId);
+      if (activeTvBkId === bookingId) renderTvBookingContent();
+    }
+
+    function closeTvBookingModal() {
+      const fd = document.getElementById('force-dialog');
+      if (fd && !fd.classList.contains('hidden')) { closeForceDialog(); return; }
+      if (tvAnimating) return;
+      const overlay = document.getElementById('tv-booking-overlay');
+      if (!overlay || overlay.classList.contains('hidden')) return;
+      tvAnimating = true;
+
+      const screen = document.getElementById('tv-screen');
+      const backdrop = document.getElementById('tv-backdrop');
+      const beam = document.getElementById('tv-beam');
+
+      screen.classList.remove('tv-on');
+      beam.classList.remove('tv-beam-on');
+      void screen.offsetWidth;
+      void beam.offsetWidth;
+      screen.classList.add('tv-off');
+      beam.classList.add('tv-beam-off');
+      backdrop.style.opacity = '0';
+
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        screen.classList.remove('tv-off');
+        beam.classList.remove('tv-beam-off');
+        tvAnimating = false;
+      }, 360);
+    }
+
+    function renderForceStatusOpts() {
+      const opts = pendingForceAction === 'close'
+        ? [{ val: 'cancelled', label: 'Cancelled', desc: 'Dispute / voided' }, { val: 'completed', label: 'Completed', desc: 'Returned offline' }]
+        : [{ val: 'active', label: 'Active', desc: 'Resume rental' }, { val: 'awaiting_payment', label: 'Awaiting Payment', desc: 'Verify slip again' }];
+      document.getElementById('force-status-opts').innerHTML = opts.map(o => {
+        const active = selectedForceTarget === o.val;
+        const ring = pendingForceAction === 'close' ? 'bg-red-500/15 border-red-500 text-red-200' : 'bg-emerald-500/15 border-emerald-500 text-emerald-200';
+        return `<button type="button" onclick="selectedForceTarget='${o.val}';renderForceStatusOpts()" class="text-left rounded-xl px-3 py-2 border transition ${active ? ring : 'bg-panel border-zinc-800 text-zinc-300 hover:border-zinc-600'}">
+          <div class="text-xs font-extrabold">${o.label}</div><div class="text-[10px] opacity-75">${o.desc}</div>
+        </button>`;
+      }).join('');
+    }
+
+    function openForceDialog(action) {
+      pendingForceAction = action;
+      selectedForceTarget = action === 'close' ? 'cancelled' : 'active';
+      const isClose = action === 'close';
+      const code = '#' + String(activeTvBkId || '').slice(0, 6).toUpperCase();
+      document.getElementById('force-head').innerHTML = `
+        <div class="font-extrabold text-sm ${isClose ? 'text-red-300' : 'text-emerald-300'}">${isClose ? '🔒 Force Close ' : '🔓 Force Open '}${esc(code)}</div>
+        <button type="button" onclick="closeForceDialog()" class="w-7 h-7 rounded-full bg-panel border border-zinc-700 text-zinc-300 text-xs">✕</button>`;
+      renderForceStatusOpts();
+      const presets = isClose
+        ? ['Dispute resolved by admin', 'Bike returned offline', 'Payment expired']
+        : ['Reopened for verification', 'Closed by mistake', 'Slip re-check requested'];
+      document.getElementById('force-presets').innerHTML = presets.map(p =>
+        `<button type="button" onclick="document.getElementById('force-reason').value='${p}';document.getElementById('force-err').classList.add('hidden')" class="px-2.5 py-1 rounded-full bg-panel hover:bg-zinc-700 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition">${p}</button>`
+      ).join('');
+      const btn = document.getElementById('force-confirm-btn');
+      btn.disabled = false;
+      btn.textContent = isClose ? 'Confirm & Notify Both' : 'Reopen & Notify Both';
+      btn.className = `px-4 py-2 rounded-xl text-xs font-extrabold transition ${isClose ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`;
+      document.getElementById('force-reason').value = '';
+      document.getElementById('force-err').classList.add('hidden');
+      document.getElementById('force-dialog').classList.remove('hidden');
+      setTimeout(() => document.getElementById('force-reason').focus(), 80);
+    }
+
+    function closeForceDialog() {
+      const fd = document.getElementById('force-dialog');
+      if (fd) fd.classList.add('hidden');
+      pendingForceAction = null;
+    }
+
+    async function submitForceBookingAction() {
+      const reason = document.getElementById('force-reason').value.trim();
+      if (!reason) { document.getElementById('force-err').classList.remove('hidden'); return; }
+      const bk = state.bookings.find(b => b.id === activeTvBkId);
+      if (!bk) return;
+
+      const btn = document.getElementById('force-confirm-btn');
+      btn.disabled = true; btn.textContent = 'Applying…';
+      const isClose = pendingForceAction === 'close';
+      const targetStatus = selectedForceTarget;
+      const targetLabel = String(targetStatus).replace(/_/g, ' ');
+      const nowIso = new Date().toISOString();
+
+      // 1) Update booking status (with fallback if optional override columns aren't added yet)
+      let { error } = await sb.from('bookings').update({
+        status: targetStatus,
+        admin_override_action: pendingForceAction,
+        admin_override_reason: reason,
+        admin_override_at: nowIso
+      }).eq('id', bk.id);
+      if (error && /column|schema cache/i.test(error.message || '')) {
+        ({ error } = await sb.from('bookings').update({ status: targetStatus }).eq('id', bk.id));
+      }
+      if (error) {
+        btn.disabled = false; btn.textContent = isClose ? 'Confirm & Notify Both' : 'Reopen & Notify Both';
+        toast('Force update failed: ' + error.message, 'err');
+        return;
+      }
+
+      // 2) Pin official notice message in booking_messages (visible in both Admin & Rider/Owner apps)
+      const noticeBody = `[ADMIN NOTICE — ${isClose ? 'FORCE CLOSED' : 'FORCE OPENED'} → ${targetLabel}] ${reason}`;
+      await sb.from('booking_messages').insert({
+        booking_id: bk.id,
+        sender_id: state.adminUser?.id || bk.owner_id,
+        body: noticeBody
+      });
+
+      // 3) Notify BOTH Rider and Owner via send-push Edge Function (never Admin)
+      const code = '#' + String(bk.id || '').slice(0, 6).toUpperCase();
+      const pushTitle = isClose ? `Booking ${code} Closed by Admin` : `Booking ${code} Reopened by Admin`;
+      const pushBody = `Status: ${targetLabel}. Reason: ${reason}`;
+      const recipients = [bk.renter_id, bk.owner_id].filter(Boolean);
+      await Promise.all(recipients.map(uid =>
+        sb.functions.invoke('send-push', {
+          body: { user_id: uid, title: pushTitle, body: pushBody, app_kind: 'riders' }
+        }).catch(() => {})
+      ));
+
+      closeForceDialog();
+      toast(isClose ? `${code} force closed (${targetLabel}) — both notified.` : `${code} reopened (${targetLabel}) — both notified.`);
+      await refreshAll(false);
+      await fetchTvMessages(bk.id);
+      renderTvBookingContent();
+      const sel = state.profiles.find(p => p.id === state.selectedUserId);
+      const sec = document.getElementById('sp-sec-history');
+      if (sel && sec) sec.innerHTML = renderSplitBookingCardsHtml(sel);
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTvBookingModal(); });
+
+    async function setBookingStatus(bookingId, status) {
+      const { error } = await sb.from('bookings').update({ status }).eq('id', bookingId);
+      if (error) { toast('Booking update failed: ' + error.message, 'err'); return; }
+      toast('Booking marked ' + String(status).replace(/_/g, ' '));
+      await refreshAll(false);
+    }
+
+    // =========================================================================
+    // PHASE 3: BOOKINGS MANAGEMENT
+    // =========================================================================
+    function renderBookings(root) {
+      const profMap = Object.fromEntries(state.profiles.map(p => [p.id, p]));
+      const bikeMap = Object.fromEntries(state.bikes.map(b => [b.id, b]));
+      const all = state.bookings;
+
+      const bkBucket = st => {
+        const s = String(st || '').toLowerCase();
+        if (s === 'pending') return 'pending';
+        if (['awaiting_payment', 'alt_dates_proposed', 'agreement_pending'].includes(s)) return 'awaiting';
+        if (['active', 'confirmed'].includes(s)) return 'active';
+        if (s === 'completed') return 'completed';
+        return 'cancelled';
+      };
+
+      const counts = {
+        all: all.length,
+        pending: all.filter(b => bkBucket(b.status) === 'pending').length,
+        awaiting: all.filter(b => bkBucket(b.status) === 'awaiting').length,
+        active: all.filter(b => bkBucket(b.status) === 'active').length,
+        completed: all.filter(b => bkBucket(b.status) === 'completed').length,
+        cancelled: all.filter(b => bkBucket(b.status) === 'cancelled').length,
+      };
+      const totalVol = all.reduce((s, b) => s + Number(b.total_price || b.total || b.amount || 0), 0);
+
+      const q = (state.bookingSearch || '').trim().toLowerCase();
+      const filtered = all.filter(bk => {
+        if (state.bookingFilter !== 'all' && bkBucket(bk.status) !== state.bookingFilter) return false;
+        if (!q) return true;
+        const bike = bikeMap[bk.motorcycle_id || bk.bike_id];
+        const rider = profMap[bk.renter_id];
+        const owner = profMap[bk.owner_id];
+        return [
+          bk.id, '#' + String(bk.id || '').slice(0, 6),
+          bike?.title, bike?.plate_number,
+          rider?.display_name, owner?.display_name, bk.status
+        ].some(v => String(v || '').toLowerCase().includes(q));
+      });
+
+      const pill = (k, lbl) => `<button type="button" onclick="state.bookingFilter='${k}';render()" class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition ${state.bookingFilter === k ? 'bg-gold-500 border-gold-500 text-black' : 'bg-card border-zinc-800 text-zinc-300 hover:text-white'}">${lbl} (${counts[k]})</button>`;
+      const fmtD = v => v ? new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+
+      root.innerHTML = `
+        <div class="fade-in space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-extrabold text-white">Bookings Management</h2>
+              <p class="text-xs text-zinc-400">Live view of every booking across Malé &amp; Hulhumalé. Tap a Rider or Owner name to open their profile.</p>
+            </div>
+            <input id="bk-search" type="text" value="${esc(state.bookingSearch)}" placeholder="Search #ID, bike, rider, owner..." class="bg-card border border-zinc-800 focus:border-gold-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none min-w-[230px]" />
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-card border border-zinc-800 rounded-2xl p-3.5"><div class="text-[11px] text-zinc-400">Total Bookings</div><div class="text-xl font-black text-white mt-1">${counts.all}</div></div>
+            <div class="bg-card border border-zinc-800 rounded-2xl p-3.5"><div class="text-[11px] text-zinc-400">Active / Ongoing</div><div class="text-xl font-black text-emerald-400 mt-1">${counts.active + counts.awaiting}</div></div>
+            <div class="bg-card border border-zinc-800 rounded-2xl p-3.5"><div class="text-[11px] text-zinc-400">Completed</div><div class="text-xl font-black text-sky-400 mt-1">${counts.completed}</div></div>
+            <div class="bg-card border border-zinc-800 rounded-2xl p-3.5"><div class="text-[11px] text-zinc-400">Total Volume</div><div class="text-lg font-black text-gold-400 mt-1">MVR ${totalVol.toLocaleString()}</div></div>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            ${pill('all', 'All')}${pill('pending', 'Pending')}${pill('awaiting', 'Awaiting Payment')}${pill('active', 'Active')}${pill('completed', 'Completed')}${pill('cancelled', 'Cancelled')}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            ${filtered.length ? filtered.map(bk => {
+              const bike = bikeMap[bk.motorcycle_id || bk.bike_id] || {};
+              const rider = profMap[bk.renter_id] || {};
+              const owner = profMap[bk.owner_id] || {};
+              const code = '#' + String(bk.id || '').slice(0, 6).toUpperCase();
+              const sd = fmtD(bk.start_at || bk.starts_at || bk.created_at);
+              const ed = fmtD(bk.end_at || bk.ends_at);
+              const paySt = String(bk.payment_status || 'unpaid').toLowerCase();
+              return `<div class="bg-card border border-zinc-800 hover:border-gold-500/40 rounded-2xl p-4 space-y-3 transition">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    ${bike.image_url ? `<img src="${esc(bike.image_url)}" alt="${esc(bike.title || 'Bike')}" class="w-12 h-12 rounded-xl object-cover border border-zinc-700 shrink-0" />` : `<div class="w-12 h-12 rounded-xl bg-panel border border-zinc-800 flex items-center justify-center text-gold-500 shrink-0"><i data-lucide="bike" class="w-5 h-5"></i></div>`}
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="font-mono text-[11px] font-bold text-gold-400">${esc(code)}</span>
+                        ${statusPill(bk.status)}
+                      </div>
+                      <div class="font-bold text-white text-sm truncate mt-0.5">${esc(bike.title || 'Motorcycle')}</div>
+                      <div class="text-[11px] text-zinc-400 truncate">${esc(sd)}${ed && ed !== sd ? ' – ' + esc(ed) : ''} · ${esc(bike.island || 'Malé')}</div>
+                    </div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-black text-gold-400 text-sm">MVR ${Number(bk.total_price || bk.total || bk.amount || 0).toLocaleString()}</div>
+                    <div class="text-[10px] font-bold uppercase mt-0.5 ${paySt === 'paid' ? 'text-emerald-400' : paySt === 'pending' ? 'text-amber-300' : 'text-zinc-500'}">${esc(paySt)}</div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs bg-panel border border-zinc-800 rounded-xl p-2.5">
+                  <button type="button" onclick="openVerifModal('${esc(bk.renter_id || '')}')" class="text-left min-w-0 hover:text-gold-400 transition">
+                    <div class="text-[10px] uppercase text-zinc-500">Rider</div>
+                    <div class="font-bold text-white truncate">${esc(rider.display_name || 'Rider')}</div>
+                  </button>
+                  <button type="button" onclick="openVerifModal('${esc(bk.owner_id || '')}')" class="text-left min-w-0 hover:text-gold-400 transition">
+                    <div class="text-[10px] uppercase text-zinc-500">Owner</div>
+                    <div class="font-bold text-white truncate">${esc(owner.display_name || 'Owner')}</div>
+                  </button>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${bk.status === 'pending' ? `<button type="button" onclick="setBookingStatus('${esc(bk.id)}','awaiting_payment')" class="px-3 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-black text-[11px] font-extrabold">Confirm</button>` : ''}
+                  ${['awaiting_payment','confirmed','agreement_pending'].includes(bk.status) ? `<button type="button" onclick="setBookingStatus('${esc(bk.id)}','active')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold">Mark Active</button>` : ''}
+                  ${bk.status === 'active' ? `<button type="button" onclick="setBookingStatus('${esc(bk.id)}','completed')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">Complete</button>` : ''}
+                  ${!['completed','cancelled','rejected'].includes(bk.status) ? `<button type="button" onclick="setBookingStatus('${esc(bk.id)}','cancelled')" class="px-3 py-1.5 rounded-lg bg-panel border border-red-500/40 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold">Cancel</button>` : ''}
+                </div>
+              </div>`;
+            }).join('') : `<div class="col-span-full bg-card border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">No bookings match this filter.</div>`}
+          </div>
+        </div>`;
+
+      const inp = document.getElementById('bk-search');
+      if (inp) inp.oninput = e => { state.bookingSearch = e.target.value; renderBookings(root); const n = document.getElementById('bk-search'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
     }
 
     // =========================================================================
@@ -944,6 +1823,7 @@
 
       const root = document.getElementById('page-root');
       if (state.tab === 'dashboard') renderDashboard(root);
+      else if (state.tab === 'bookings') renderBookings(root);
       else if (state.tab === 'users') renderUsersDirectory(root, 'rider');
       else if (state.tab === 'owners') renderUsersDirectory(root, 'owner');
       else renderPhaseShell(root, cur);
@@ -955,6 +1835,7 @@
     document.getElementById('uvm-modal').addEventListener('click', e => { if (e.target.id === 'uvm-modal') closeVerifModal(); });
     document.getElementById('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') e.target.classList.add('hidden'); });
     document.getElementById('del-user-modal').addEventListener('click', e => { if (e.target.id === 'del-user-modal') closeDeleteUserModal(); });
+    document.getElementById('uvm-detail-modal').addEventListener('click', e => { if (e.target.id === 'uvm-detail-modal') closeUvmDetail(); });
 
     // Restore existing session strictly checking admin role
     (async () => {
@@ -976,6 +1857,21 @@
     })();
   </script>
 
+
+
+  <!-- USER PROFILE SECTION DETAIL POPUP -->
+  <div id="uvm-detail-modal" class="hidden fixed inset-0 z-[85] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-[#121216] border border-zinc-800 rounded-t-3xl sm:rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between gap-3 shrink-0 bg-card">
+        <div class="min-w-0">
+          <div id="uvmd-sub" class="text-[10px] font-bold uppercase tracking-wider text-gold-400">User Detail</div>
+          <h3 id="uvmd-title" class="text-base font-extrabold text-white truncate">Section Details</h3>
+        </div>
+        <button type="button" onclick="closeUvmDetail()" class="w-8 h-8 rounded-full bg-panel border border-zinc-700 text-zinc-300 hover:text-white flex items-center justify-center shrink-0">✕</button>
+      </div>
+      <div id="uvmd-body" class="flex-1 overflow-y-auto p-5 space-y-4"></div>
+    </div>
+  </div>
 
   <!-- DELETE USER CONFIRMATION MODAL -->
   <div id="del-user-modal" class="hidden fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1345,5 +2241,45 @@
   window.initRidersNativePush = initNativeFcmPush;
 })();
 </script>
+  <!-- FULL-SCREEN TV SWITCH BOOKING & CHAT HISTORY OVERLAY -->
+  <div id="tv-booking-overlay" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-5">
+    <div id="tv-backdrop" onclick="closeTvBookingModal()" class="tv-backdrop fixed inset-0 bg-black/85 backdrop-blur-sm opacity-0"></div>
+    <div id="tv-beam" class="tv-beam"></div>
+
+    <div id="tv-screen" class="tv-screen scanlines relative z-10 w-full h-full max-w-4xl max-h-[94vh] bg-obsidian border border-gold-500/40 rounded-3xl overflow-hidden flex flex-col shadow-[0_0_60px_rgba(250,204,21,0.18)]">
+      <div id="tv-header" class="relative z-10 px-4 sm:px-6 py-4 border-b border-zinc-800 bg-panel/90 flex items-center justify-between gap-3"></div>
+      <div id="tv-tabs" class="relative z-10 px-4 sm:px-6 pt-3 pb-2 bg-card/80 border-b border-zinc-800/80 flex items-center justify-between gap-2 flex-wrap"></div>
+      <div id="tv-lock-banner" class="hidden relative z-10"></div>
+      <div id="tv-content" class="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4"></div>
+      <div id="tv-footer" class="relative z-10 px-4 sm:px-6 py-3.5 border-t border-zinc-800 bg-panel/90 flex flex-wrap items-center justify-between gap-2"></div>
+
+      <!-- Force Close / Force Open Reason Dialog -->
+      <div id="force-dialog" class="hidden absolute inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-card border border-zinc-700 rounded-3xl overflow-hidden shadow-2xl">
+          <div id="force-head" class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between"></div>
+          <div class="p-5 space-y-3.5">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Set Booking Status To</div>
+              <div id="force-status-opts" class="grid grid-cols-2 gap-2"></div>
+            </div>
+            <p class="text-xs text-zinc-400">
+              A reason is <strong class="text-white">required</strong>. It will be pushed to both <strong class="text-sky-400">Rider</strong> &amp; <strong class="text-gold-400">Owner</strong> and pinned inside their booking chat.
+            </p>
+            <div id="force-presets" class="flex flex-wrap gap-1.5"></div>
+            <div>
+              <label for="force-reason" class="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Admin Message (Why)</label>
+              <textarea id="force-reason" rows="3" placeholder="Explain why you are overriding this booking..." class="w-full rounded-2xl bg-obsidian border border-zinc-700 focus:border-gold-500 focus:outline-none px-3.5 py-2.5 text-sm text-white placeholder-zinc-500"></textarea>
+              <div id="force-err" class="hidden text-[11px] font-semibold text-red-400 mt-1">Please enter a reason message before confirming.</div>
+            </div>
+          </div>
+          <div class="px-5 py-3.5 border-t border-zinc-800 bg-panel/60 flex items-center justify-end gap-2">
+            <button type="button" onclick="closeForceDialog()" class="px-4 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 hover:bg-zinc-700">Cancel</button>
+            <button type="button" id="force-confirm-btn" onclick="submitForceBookingAction()" class="px-4 py-2 rounded-xl text-xs font-extrabold transition"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
